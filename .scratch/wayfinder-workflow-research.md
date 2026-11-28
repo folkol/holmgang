@@ -1,0 +1,28 @@
+# Working effectively with Wayfinder
+
+Checked 2026-11-28. This is a small set of primary sources and public first-hand reports, not a survey of how frequently a workflow succeeds.
+
+## What the documented workflow is
+
+- The [official Wayfinder guide](https://github.com/mattpocock/skills/blob/main/docs/engineering/wayfinder.md) recommends Wayfinder only when the destination is known but planning needs multiple sessions. Use grilling for a decision that fits in one sitting. Chart a bounded destination, write only well-formed questions as tickets, leave genuinely unclear decisions in the fog, and use cheap prototypes when talking will not resolve a question.
+- The [skill’s “Work through the map” instructions](https://github.com/mattpocock/skills/blob/main/skills/engineering/wayfinder/SKILL.md#work-through-the-map) say to supply the **map URL or issue number**. A specific child is optional. Without it, the agent picks the first open, unblocked, unassigned child in map order. The assignee is the claim. Work one non-research ticket per session; the finished ticket gets a resolution comment and is closed, and the map gets a one-line index entry. Tickets uncovered during a session are charted, not immediately grilled in the same session.
+- The tracker, not the transcript, is the durable handoff. Pi’s `/new` starts a fresh session; `/resume` restores a saved conversation for a still-active discussion. Pi’s skill invocation is `/skill:wayfinder` rather than the bare `/wayfinder` used in upstream examples. See the installed Pi `docs/sessions.md`, `docs/skills.md`, and `docs/slash-commands.md`.
+- When the map is actually decision-complete, the official guide recommends `/to-spec` against the **whole map**, then `/to-tickets` and `/implement` as separate phases. Wayfinder itself is planning by default.
+
+## What practitioners reported
+
+| Source | Observation | Practical implication |
+| --- | --- | --- |
+| [Two people, fifteen tickets, three days](https://github.com/mattpocock/skills/issues/1418) | Each session opened with `/wayfinder <map number>` and resolved one ticket, plus research where applicable. Zero open children hid 11 stale fog entries and unresolved evidence. The resulting spec had to be reverted. | Reuse the same map invocation. Before moving to spec, check remaining fog and whether any unverified assumption could still change a decision. |
+| [Recurring feedback from a Wayfinder user](https://github.com/mattpocock/skills/issues/1180) | The reporter had to verify saves/pushes, wanted a short context block before questions, and found that low-value implementation-detail tickets led to exhausting review. A commenter explicitly sets the spec and related ADRs as the destination for complex work. | Start with the active question and relevant settled decisions; finish with what actually landed on the tracker. Do not ticket every implementation detail. |
+| [Parallel sessions incident](https://github.com/mattpocock/skills/issues/476) | Two sessions resolved one ticket, and a stale map rewrite overwrote an index entry. | Prefer serial human decisions, particularly for one person. For parallel work, make sure claims are visible and re-read state before writing. |
+| [Fresh-session retrieval report](https://github.com/mattpocock/skills/issues/1282) | A reporter said sessions sometimes missed prior decisions linked from a map. The issue was closed after a request for a concrete reproduction went unanswered. | Treat as anecdotal; a short recap of relevant decisions with links at pickup is a cheap check. |
+| [Umbrella workflow field notes](https://github.com/mattpocock/skills/issues/856) | One team deliberately added an opt-in overlay to batch related grills and reported that an unscoped spec prompt synthesized the last ticket rather than the whole map. | An overlay is a choice, not a prerequisite. Pass the map explicitly to `/to-spec`. |
+| [Matt Pocock’s short-form video map](https://github.com/mattpocock/course-video-manager/issues/1265) → [its final spec](https://github.com/mattpocock/course-video-manager/issues/1282) | A public worked example: prototypes and research informed decisions, and the resulting spec cites the map and 15 closed tickets. | Use it as an example of a completed handoff, not evidence that every run is smooth. |
+
+## Suggested loop for Holmgang (no fork)
+
+1. Bookmark the [Holmgang map](https://github.com/folkol/holmgang/issues/1) once. After `/new`, run `/skill:wayfinder https://github.com/folkol/holmgang/issues/1` every time. The map-only invocation is the normal path; add a named child’s URL only to override ticket order. To rediscover a lost map, filter the repo’s GitHub Issues by `wayfinder:map`.
+2. Ask the session to start with the ticket title, a sentence on why it matters, and the relevant decisions it is taking as given. Use `/resume` to return to an unfinished conversation rather than having a new session claim another ticket by accident.
+3. After agreement, verify the resolution comment, closed issue, and map index entry. End with the same copyable map command. If wanting that convention in every session, put it in the map’s Notes; no need to edit the installed skill. If the repeated URL itself is still irritating, Pi supports a separate project prompt template (installed `docs/prompt-templates.md`) as an optional shortcut. No changes were made to the skill, Pi configuration, or GitHub issues for this research.
+4. When no ticket is takeable, distinguish blocked/claimed from finished. Check the map’s remaining fog and evidence that could change a decision before passing the map URL to `/skill:to-spec`.

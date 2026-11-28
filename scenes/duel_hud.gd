@@ -1,0 +1,172 @@
+extends CanvasLayer
+
+signal rematch_requested
+
+const Rules := preload("res://rules/duel.gd")
+const INK := Color("101b24ee")
+const PALE := Color("dfebeb")
+const MUTED := Color("a8bdc4")
+const GOLD := Color("e4bf84")
+const PLAYER_TINT := Color("78c6da")
+const RIVAL_TINT := Color("e69b7b")
+
+class Readout:
+	var panel: PanelContainer
+	var hp: Label
+	var blood: Label
+	var shield: Label
+	var hp_bar: ProgressBar
+	var shield_bar: ProgressBar
+
+var _player: Readout
+var _rival: Readout
+var _banner: PanelContainer
+var _kicker: Label
+var _title: Label
+var _subtitle: Label
+var _rematch: Button
+var _event: PanelContainer
+var _caption: Label
+
+
+func _ready() -> void:
+	var surface := Control.new()
+	add_child(surface)
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_player = _fighter_card(surface, "YOU  /  TIDEWALKER", PLAYER_TINT, false)
+	_rival = _fighter_card(surface, "RIVAL  /  HOLME WARDEN", RIVAL_TINT, true)
+
+	_banner = _panel(surface, Vector2(0.5, 0.0), Rect2(-187, 25, 374, 0))
+	var intro: VBoxContainer = _column(_banner)
+	_kicker = _label(intro, "H O L M G A N G", 13, GOLD, true)
+	_title = _label(intro, "The Holme", 34, PALE, true)
+	_subtitle = _label(intro, "One island. One rival.", 16, MUTED, true)
+	_rematch = Button.new()
+	_rematch.name = "Rematch"
+	_rematch.text = "Rematch  [Enter]"
+	_rematch.custom_minimum_size.y = 36
+	_rematch.focus_mode = Control.FOCUS_NONE
+	_rematch.pressed.connect(func() -> void: rematch_requested.emit())
+	intro.add_child(_rematch)
+
+	_event = _panel(surface, Vector2(0.5, 1.0), Rect2(-233, -118, 466, 0))
+	_caption = _label(_event, "", 19, PALE, true)
+	var footer: PanelContainer = _panel(surface, Vector2(0.5, 1.0), Rect2(-320, -51, 640, 0))
+	_label(footer, "W / S  Advance / retreat   ·   A / D  Circle   ·   LMB  Swing   ·   Hold RMB  Guard", 15, MUTED, true)
+	arrival()
+
+
+func arrival() -> void:
+	_show_readouts(false)
+	_banner.show()
+	_rematch.hide()
+	_event.hide()
+
+
+func start() -> void:
+	_show_readouts(true)
+	_banner.hide()
+	_event.hide()
+
+
+func finish(result: Rules.Result) -> void:
+	var won: bool = result == Rules.Result.VICTORY
+	_title.text = "Victory" if won else "Defeat"
+	_subtitle.text = "The Warden can fight no more." if won else "Your strength gives out."
+	_banner.show()
+	_rematch.show()
+
+
+func present(duel: Rules, message: String) -> void:
+	_update_card(_player, duel.player)
+	_update_card(_rival, duel.rival)
+	_caption.text = message
+	_event.visible = not message.is_empty()
+
+
+func _show_readouts(show_cards: bool) -> void:
+	_player.panel.visible = show_cards
+	_rival.panel.visible = show_cards
+
+
+func _fighter_card(parent: Control, title: String, tint: Color, right: bool) -> Readout:
+	var card := Readout.new()
+	var anchor := Vector2(1.0 if right else 0.0, 0.0)
+	card.panel = _panel(parent, anchor, Rect2(-278 if right else 24, 25, 254, 0))
+	var column: VBoxContainer = _column(card.panel)
+	_label(column, title, 16, tint)
+	card.hp = _label(column, "", 15, PALE)
+	card.hp_bar = _bar(column, tint)
+	card.shield = _label(column, "", 15, PALE)
+	card.shield_bar = _bar(column, GOLD)
+	card.blood = _label(column, "", 14, Color("ffac9e"))
+	return card
+
+
+func _update_card(card: Readout, fighter: Rules.Fighter) -> void:
+	card.hp.text = "HP  %d / %d" % [ceili(fighter.hp), Rules.MAX_HP]
+	card.hp_bar.value = fighter.hp
+	card.shield.text = "SHIELD  %d%%" % ceili(fighter.shield) if fighter.shield > 0.0 else "SHIELD  BROKEN"
+	card.shield_bar.value = fighter.shield
+	card.blood.text = "BLEED  −%.1f HP/s" % fighter.bleed if fighter.bleed > 0.0 else "NO BLEED"
+	card.blood.modulate.a = 1.0 if fighter.bleed > 0.0 else 0.65
+
+
+func _panel(parent: Control, anchor: Vector2, rect: Rect2) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style: StyleBoxFlat = _style(INK)
+	style.border_color = Color("57747e")
+	style.border_width_top = 2
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.content_margin_top = 8
+	style.content_margin_bottom = 8
+	panel.add_theme_stylebox_override(&"panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(panel)
+	panel.anchor_left = anchor.x
+	panel.anchor_right = anchor.x
+	panel.anchor_top = anchor.y
+	panel.anchor_bottom = anchor.y
+	panel.offset_left = rect.position.x
+	panel.offset_right = rect.end.x
+	panel.offset_top = rect.position.y
+	panel.offset_bottom = rect.end.y
+	return panel
+
+
+func _column(parent: Control) -> VBoxContainer:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 3)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(column)
+	return column
+
+
+func _label(parent: Control, text: String, size: int, color: Color, centered: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if centered else HORIZONTAL_ALIGNMENT_LEFT
+	label.add_theme_color_override(&"font_color", color)
+	label.add_theme_font_size_override(&"font_size", size)
+	parent.add_child(label)
+	return label
+
+
+func _bar(parent: Control, color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 6
+	bar.add_theme_stylebox_override(&"background", _style(Color("283943")))
+	bar.add_theme_stylebox_override(&"fill", _style(color))
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(bar)
+	return bar
+
+
+func _style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	return style
