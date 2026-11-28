@@ -105,9 +105,15 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 			sweep = lerpf(-1.0, 1.0, smoothstep(0.0, 1.0, progress))
 			extension = smoothstep(0.0, 0.25, progress) * (1.0 - smoothstep(0.53, 1.0, progress))
 		Rules.Phase.RECOVERY: sweep = 1.0 - smoothstep(0.10, 1.0, fighter.elapsed / fighter.recovery)
+		Rules.Phase.INTERRUPTED:
+			sweep = -smoothstep(0.0, 0.23, fighter.interrupted_at) * (1.0 - smoothstep(0.0, Rules.STAGGER, fighter.elapsed))
 	_swing = lerpf(_swing, 0.0 if settled else sweep, 1.0 - exp(-32.0 * delta))
 	_extension = lerpf(_extension, 0.0 if settled else extension, 1.0 - exp(-55.0 * delta))
 	_pose_upper(_swing, _guard, _extension)
+	if not settled and fighter.phase == Rules.Phase.INTERRUPTED:
+		var recoil: float = smoothstep(0.0, 0.045, fighter.elapsed) * (1.0 - smoothstep(0.045, Rules.STAGGER, fighter.elapsed))
+		_upper.rotation.x -= 0.29 * recoil
+		_upper.position.z += 0.12 * recoil
 	_shield.visible = fighter.shield > 0.0
 	_collapse = move_toward(_collapse, 0.0 if alive else 1.0, delta * 2.4)
 	_rig.rotation.x = -smoothstep(0.0, 1.0, _collapse) * 1.49

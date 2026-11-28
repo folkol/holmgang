@@ -73,12 +73,18 @@ func _physics_process(delta: float) -> void:
 
 	var previous_event: int = duel.event_id
 	var previous_swing: int = duel.player.swing_id
+	var player_cuts: int = duel.player.cut_id
+	var rival_cuts: int = duel.rival.cut_id
 	var movement: Vector2 = Input.get_vector(&"circle_left", &"circle_right", &"advance", &"retreat")
 	duel.step(movement, _swing_request > 0.0, Input.is_action_pressed(&"guard"), delta)
 	if duel.player.swing_id != previous_swing:
 		_swing_request = 0.0
 	else:
 		_swing_request = maxf(0.0, _swing_request - delta)
+	if duel.player.cut_id != player_cuts:
+		_player_view.flash(Rules.Impact.CUT)
+	if duel.rival.cut_id != rival_cuts:
+		_rival_view.flash(Rules.Impact.CUT)
 	if duel.event_id != previous_event:
 		_show_impact()
 	if duel.result != Rules.Result.LIVE:
@@ -157,9 +163,15 @@ func _show_impact() -> void:
 		Rules.Impact.MISS: _event_message = "%s swing missed" % name_text
 		Rules.Impact.BLOCK: _event_message = "Rival blocked" if was_player else "You blocked  ·  Your opening"
 		Rules.Impact.BREAK: _event_message = "Rival shield broke" if was_player else "Your shield broke  ·  Blow stopped"
-		Rules.Impact.CUT: _event_message = "Rival cut  ·  Bleeding" if was_player else "You were cut  ·  Bleeding"
-	var target: FighterView = _rival_view if was_player else _player_view
-	target.flash(duel.last_impact)
+		Rules.Impact.CUT:
+			var victim: Rules.Fighter = duel.rival if was_player else duel.player
+			if victim.phase == Rules.Phase.INTERRUPTED and is_zero_approx(victim.elapsed):
+				_event_message = "Rival's swing interrupted" if was_player else "Your swing interrupted"
+			else:
+				_event_message = "Rival cut  ·  Bleeding" if was_player else "You were cut  ·  Bleeding"
+	if duel.last_impact != Rules.Impact.CUT:
+		var target: FighterView = _rival_view if was_player else _player_view
+		target.flash(duel.last_impact)
 	_event_timer = 1.45
 
 

@@ -14,7 +14,9 @@ const MAX_SHIELD: float = 100.0
 const PLAYER_START := Vector2(0.0, 2.1)
 const RIVAL_START := Vector2(0.0, -1.4)
 
-enum Phase { READY, WINDUP, ACTIVE, RECOVERY }
+const STAGGER: float = 0.24
+
+enum Phase { READY, WINDUP, ACTIVE, RECOVERY, INTERRUPTED }
 enum Impact { NONE, MISS, BLOCK, BREAK, CUT }
 enum Result { LIVE, VICTORY, DEFEAT }
 
@@ -33,6 +35,8 @@ class Fighter:
 	var impact: Impact = Impact.NONE
 	var swing_id: int
 	var prepared_guard: bool
+	var interrupted_at: float
+	var cut_id: int
 
 	func start_swing(toward: Vector2) -> void:
 		aim = toward.normalized()
@@ -202,8 +206,9 @@ func _advance_swing(attacker: Fighter, target: Fighter, recovery: float, dt: flo
 				if distance <= reach_now and attacker.aim.dot(offset / distance) >= 0.52:
 					var spacing: float = smoothstep(MIN_GAP, 2.17, distance)
 					return lerpf(0.51, 1.0, crest) * lerpf(0.68, 1.0, spacing)
-		Phase.RECOVERY:
-			if attacker.elapsed >= attacker.recovery:
+		Phase.RECOVERY, Phase.INTERRUPTED:
+			var duration: float = STAGGER if attacker.phase == Phase.INTERRUPTED else attacker.recovery
+			if attacker.elapsed >= duration:
 				attacker.phase = Phase.READY
 				attacker.elapsed = 0.0
 	return 0.0
@@ -225,6 +230,13 @@ func _contact(attacker: Fighter, target: Fighter, quality: float) -> void:
 	else:
 		target.hp = maxf(0.0, target.hp - 29.0 * quality)
 		target.bleed += 2.5 * quality
+		target.cut_id += 1
+		# Both swings have advanced this tick. Do not cancel one that has already
+		# entered ACTIVE, or extend the stagger on a second cut.
+		if target.phase == Phase.WINDUP:
+			target.interrupted_at = target.elapsed
+			target.phase = Phase.INTERRUPTED
+			target.elapsed = 0.0
 		_report(attacker, Impact.CUT)
 
 
