@@ -30,7 +30,8 @@ func _run() -> void:
 		printerr("The Duel playtest requires a rendered window; don't use --headless.")
 		quit(1)
 		return
-	_capture_dir = CAPTURES.path_join(Time.get_datetime_string_from_system().replace(":", "-"))
+	var view: String = "rigid" if Shore.uses_rigid_fighters() else "skinned"
+	_capture_dir = CAPTURES.path_join(Time.get_datetime_string_from_system().replace(":", "-") + "-" + view)
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_capture_dir)) != OK:
 		printerr("Could not create capture directory")
 		quit(1)
@@ -45,6 +46,7 @@ func _run() -> void:
 	process_frame.disconnect(_observe_frame)
 	_check(not _framing_failure, "Kept both fighters and overhead axe space in frame")
 	_check(_max_camera_step < 0.25, "Camera did not jump sides while circling")
+	print("Fighters: ", view)
 	print("Render: ", OS.get_name(), " / ", DisplayServer.get_name(), " / ",
 		RenderingServer.get_current_rendering_method(), " / ", root.size)
 	_frame_times.sort()

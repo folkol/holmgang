@@ -2,7 +2,9 @@ extends Node3D
 ## Scene adapter: arrival, input, and presentation around the fixed-step Duel.
 
 const Rules := preload("res://rules/duel.gd")
-const FighterView := preload("res://scenes/fighter_view.gd")
+const FighterView := preload("res://scenes/duel_fighter_view.gd")
+const RigidView := preload("res://scenes/fighter_view.gd")
+const SkinnedView := preload("res://scenes/skinned_fighter_view.gd")
 const DuelHUD := preload("res://scenes/duel_hud.gd")
 const MeshKit := preload("res://scenes/mesh_kit.gd")
 const WATER := preload("res://scenes/holme_water.gdshader")
@@ -23,8 +25,8 @@ var camera_gap: float
 var _arrival_time: float
 var _prev_player: Vector2
 var _prev_rival: Vector2
-var _player_view := FighterView.new()
-var _rival_view := FighterView.new()
+var _player_view: FighterView
+var _rival_view: FighterView
 var _event_timer: float
 var _event_message: String
 var _swing_request: float
@@ -32,6 +34,8 @@ var _swing_request: float
 
 func _ready() -> void:
 	_make_shore()
+	_player_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
+	_rival_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
 	player_anchor.add_child(_player_view)
 	rival_anchor.add_child(_rival_view)
 	_player_view.build(Color("3a7c91"), Color("e4e0cb"), false)
@@ -39,6 +43,10 @@ func _ready() -> void:
 	hud.rematch_requested.connect(_rematch)
 	duel.player.at = LANDING
 	_reset_view()
+
+
+static func uses_rigid_fighters() -> bool:
+	return "--rigid-fighters" in OS.get_cmdline_user_args()
 
 
 func _unhandled_input(event: InputEvent) -> void:
