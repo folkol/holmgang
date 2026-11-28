@@ -33,6 +33,7 @@ var _swing_request: float
 
 
 func _ready() -> void:
+	duel.step_swings_enabled = "--planted-swings" not in OS.get_cmdline_user_args()
 	_make_shore()
 	_player_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
 	_rival_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
@@ -53,7 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"rematch", false):
 		_rematch()
 	elif arrived and duel.result == Rules.Result.LIVE and event.is_action_pressed(&"swing", false):
-		_swing_request = 0.12
+		_swing_request = 0.19
 
 
 func _physics_process(delta: float) -> void:
@@ -76,7 +77,10 @@ func _physics_process(delta: float) -> void:
 	var player_cuts: int = duel.player.cut_id
 	var rival_cuts: int = duel.rival.cut_id
 	var movement: Vector2 = Input.get_vector(&"circle_left", &"circle_right", &"advance", &"retreat")
-	duel.step(movement, _swing_request > 0.0, Input.is_action_pressed(&"guard"), delta)
+	var guard: bool = Input.is_action_pressed(&"guard")
+	if guard and duel.player.shield > 0.0 and duel.player.phase != Rules.Phase.READY:
+		_swing_request = 0.0
+	duel.step(movement, _swing_request > 0.0, guard, delta)
 	if duel.player.swing_id != previous_swing:
 		_swing_request = 0.0
 	else:

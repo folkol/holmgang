@@ -6,7 +6,7 @@ Open `project.godot` in **Godot 4.7.2 Standard** on Windows and press **F6** wit
 | --- | --- |
 | W / S | Advance toward / retreat from the rival |
 | A / D | Circle left / right |
-| Left mouse | Swing once |
+| Left mouse | Swing once; hold W to step into a fresh swing |
 | Hold right mouse | Guard if your shield is intact |
 | Enter or click **Rematch** | Start a fresh Duel after victory or defeat |
 

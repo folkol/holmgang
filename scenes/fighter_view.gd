@@ -99,14 +99,14 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 	var sweep: float = 0.0
 	var extension: float = 0.0
 	match fighter.phase:
-		Rules.Phase.WINDUP: sweep = -smoothstep(0.0, 0.23, fighter.elapsed)
+		Rules.Phase.WINDUP: sweep = _windup_sweep(fighter, fighter.elapsed)
 		Rules.Phase.ACTIVE:
 			var progress: float = fighter.elapsed / Rules.ACTIVE
 			sweep = lerpf(-1.0, 1.0, smoothstep(0.0, 1.0, progress))
 			extension = smoothstep(0.0, 0.25, progress) * (1.0 - smoothstep(0.53, 1.0, progress))
 		Rules.Phase.RECOVERY: sweep = 1.0 - smoothstep(0.10, 1.0, fighter.elapsed / fighter.recovery)
 		Rules.Phase.INTERRUPTED:
-			sweep = -smoothstep(0.0, 0.23, fighter.interrupted_at) * (1.0 - smoothstep(0.0, Rules.STAGGER, fighter.elapsed))
+			sweep = _windup_sweep(fighter, fighter.interrupted_at) * (1.0 - smoothstep(0.0, Rules.STAGGER, fighter.elapsed))
 	_swing = lerpf(_swing, 0.0 if settled else sweep, 1.0 - exp(-32.0 * delta))
 	_extension = lerpf(_extension, 0.0 if settled else extension, 1.0 - exp(-55.0 * delta))
 	_pose_upper(_swing, _guard, _extension)
@@ -119,6 +119,13 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 	_rig.rotation.x = -smoothstep(0.0, 1.0, _collapse) * 1.49
 	_rig.position.y = 0.22 * _collapse
 	_update_pulse(delta)
+
+
+func _windup_sweep(fighter: Rules.Fighter, elapsed: float) -> float:
+	var from: float = 0.0
+	if fighter.chain_from >= 0.0:
+		from = 1.0 - smoothstep(0.10, 1.0, fighter.chain_from / fighter.recovery)
+	return lerpf(from, -1.0, smoothstep(0.0, Rules.WINDUP, elapsed))
 
 
 func _joint(track: int) -> Vector3:
@@ -146,12 +153,12 @@ func _pose_upper(sweep: float, guard: float, extension: float) -> void:
 		0.14 - draw_back * 0.35, -0.23 - 0.22 * draw_back + 1.15 * follow).lerp(
 		Vector3(-1.46, 0.12, 0.08), extension)
 
-	var shield_hand: Vector3 = Vector3(-0.43, 0.12, -0.20).lerp(Vector3(-0.18, 0.36, -0.52), guard)
+	var shield_hand: Vector3 = Vector3(-0.28, 0.26, -0.41).lerp(Vector3(-0.18, 0.36, -0.52), guard)
 	var shield_elbow: Vector3 = Vector3(-0.44, 0.24, 0.02).lerp(Vector3(-0.43, 0.30, -0.24), guard)
 	_segment(_arms[2], Vector3(-0.30, 0.50, 0), shield_elbow, 0.19, 0.18)
 	_segment(_arms[3], shield_elbow, shield_hand, 0.15, 0.15)
 	_shield.position = shield_hand + Vector3(-0.03, 0.03, -0.06)
-	_shield.rotation = Vector3(lerpf(0.37, 0.0, guard), lerpf(0.80, 0.39, guard), -0.12)
+	_shield.rotation = Vector3(lerpf(0.16, 0.0, guard), lerpf(0.36, 0.15, guard), -0.12)
 
 
 func _segment(mesh: MeshInstance3D, from: Vector3, to: Vector3, x: float, z: float) -> void:

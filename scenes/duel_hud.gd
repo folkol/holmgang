@@ -36,13 +36,13 @@ func _ready() -> void:
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_player = _fighter_card(surface, "YOU  /  TIDEWALKER", PLAYER_TINT, false)
-	_rival = _fighter_card(surface, "RIVAL  /  HOLME WARDEN", RIVAL_TINT, true)
+	_rival = _fighter_card(surface, "RIVAL", RIVAL_TINT, true)
 
 	_banner = _panel(surface, Vector2(0.5, 0.0), Rect2(-187, 25, 374, 0))
 	var intro: VBoxContainer = _column(_banner)
 	_kicker = _label(intro, "H O L M G A N G", 13, GOLD, true)
 	_title = _label(intro, "The Holme", 34, PALE, true)
-	_subtitle = _label(intro, "One island. One rival.", 16, MUTED, true)
+	_subtitle = _label(intro, "A duel to settle a dispute.", 16, MUTED, true)
 	_rematch = Button.new()
 	_rematch.name = "Rematch"
 	_rematch.text = "Rematch  [Enter]"
@@ -74,7 +74,7 @@ func start() -> void:
 func finish(result: Rules.Result) -> void:
 	var won: bool = result == Rules.Result.VICTORY
 	_title.text = "Victory" if won else "Defeat"
-	_subtitle.text = "The Warden can fight no more." if won else "Your strength gives out."
+	_subtitle.text = "Your rival can fight no more." if won else "Your strength gives out."
 	_banner.show()
 	_rematch.show()
 
@@ -109,8 +109,10 @@ func _update_card(card: Readout, fighter: Rules.Fighter) -> void:
 	card.hp.text = "HP  %d / %d" % [ceili(fighter.hp), Rules.MAX_HP]
 	card.hp_bar.value = fighter.hp
 	card.shield.text = "SHIELD  %d%%" % ceili(fighter.shield) if fighter.shield > 0.0 else "SHIELD  BROKEN"
+	if fighter.shield > 0.0 and fighter.brace_strain >= 0.68:
+		card.shield.text += "  ·  TIRED"
 	card.shield_bar.value = fighter.shield
-	card.blood.text = "BLEED  −%.1f HP/s" % fighter.bleed if fighter.bleed > 0.0 else "NO BLEED"
+	card.blood.text = "BLEED  −%.2f HP/s" % fighter.bleed if fighter.bleed > 0.0 else "NO BLEED"
 	card.blood.modulate.a = 1.0 if fighter.bleed > 0.0 else 0.65
 
 
