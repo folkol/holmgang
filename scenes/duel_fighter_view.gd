@@ -8,6 +8,12 @@ const STEEL := Color("bccbd0")
 const LEATHER := Color("2c292b")
 const SKIN := Color("cf9a73")
 
+# Defeat ends in a supported half-kneel, not a rotation about the feet.
+const KNEEL_HIPS := Vector3(0.022, 0.455, 0.04)
+const KNEEL_FRONT := Vector3(-0.19, 0.096, -0.34)
+const KNEEL_REAR := Vector3(0.18, 0.136, 0.45)
+const KNEEL_TIME := 1.14
+
 var _axe := Node3D.new()
 var _shield := Node3D.new()
 var _pulse: MeshInstance3D

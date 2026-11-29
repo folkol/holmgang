@@ -41,6 +41,10 @@ var _carry: Vector2
 var _gait_lean: Vector2
 var _step_bob: float
 var _attack_step_id: int = -1
+var _combined := not OS.get_cmdline_user_args().has("--separate-step-pose")
+var _travel_swing: int = -1
+var _landing_rate: float = 1.0
+var _landing_target: float = 1.0
 
 var _idle: Animation = Gait.get_animation(&"idle")
 var _walk: Animation = Gait.get_animation(&"walk")
@@ -55,6 +59,7 @@ var _chain_progress: float
 var _hit_age: float = 1.0
 var _guard: float
 var _collapse: float
+var _fall_from: Array[Transform3D] = []
 var _swing_id: int
 var _contact_at: float = -1.0
 var _check_blend: float
@@ -99,30 +104,88 @@ func reset_pose() -> void:
 	_gait_lean = Vector2.ZERO
 	_step_bob = 0.0
 	_attack_step_id = -1
+	_travel_swing = -1
+	_landing_rate = 1.0
+	_landing_target = 1.0
 	_hit_age = 1.0
 	_guard = 0.0
 	_collapse = 0.0
+	_fall_from.clear()
 	_swing_id = 0
 	_contact_at = -1.0
 
 
 func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 	var alive: bool = fighter.hp > 0.0
-	var motion: Vector2 = fighter.motion if alive and not settled else Vector2.ZERO
+	_shield.visible = fighter.shield > 0.0
+	if not alive:
+		_pose_defeat(delta)
+		_update_pulse(delta)
+		return
+	var motion: Vector2 = fighter.motion if not settled else Vector2.ZERO
 	var attack_step: bool = fighter.stepped_this_tick and absf(motion.x) < 0.10 and motion.length_squared() > 0.005
 	_step_gait(motion, delta, fighter.swing_id if attack_step else -1)
 	_guard = lerpf(_guard, float(fighter.guarding and not settled), 1.0 - exp(-26.0 * delta))
 	var braced: bool = _flashed_impact in [Rules.Impact.BLOCK, Rules.Impact.BREAK]
 	var recoil: float = smoothstep(0.0, 0.175, _pulse_time) if braced else 0.0
-	_sample_action(fighter, settled)
+	# Only a fresh swing with achieved step travel gets the traveling pose.
+	if _combined and fighter.stepped_this_tick and fighter.chain_from < 0.0:
+		_travel_swing = fighter.swing_id
+	var traveling := _travel_swing == fighter.swing_id
+	_sample_action(fighter, settled, 0.096 if traveling else 0.0)
+	var weight := _sample_key(WEIGHT)
+	if traveling:
+		# Bias the belt over the actual support ankle. Fade with achieved
+		# velocity so a clipped advance is a weight shift, not a phantom lunge.
+		var carry := clampf(_travel.length() / 1.4, 0.0, 1.0)
+		var transfer := clampf(absf(weight.z) / 0.15, 0.0, 1.0)
+		weight.x += _balance.x * 0.42 * carry * transfer
+		weight.z *= lerpf(0.56, 1.0, carry)
+		_sample_action(fighter, settled, 0.069)
+	var turn := _sample_key(CHEST)
+	if traveling:
+		_sample_action(fighter, settled, 0.038)
 	var flinch: float = _reaction(_hit_age, 0.24) if fighter.phase != Rules.Phase.INTERRUPTED else _interrupt
-	_pose_body(recoil, flinch, delta)
+	_pose_body(recoil, flinch, delta, weight, turn)
 	_hit_age += delta
-	_shield.visible = fighter.shield > 0.0
-	_collapse = move_toward(_collapse, float(not alive), delta * 2.4)
-	_skeleton.rotation.x = -smoothstep(0.0, 1.0, _collapse) * 1.49
-	_skeleton.position.y = _collapse * 0.19
 	_update_pulse(delta)
+
+
+func _pose_defeat(delta: float) -> void:
+	# Capture the actual last swing/brace instead of snapping to a standing idle.
+	if _fall_from.is_empty():
+		for bone: int in _skeleton.get_bone_count():
+			_fall_from.append(_skeleton.get_bone_global_pose(bone))
+	_collapse = minf(KNEEL_TIME, _collapse + delta)
+	var sink := smoothstep(0.03, 0.83, _collapse)
+	var fold := smoothstep(0.12, 1.03, _collapse)
+	var hips := _fall_from[B.HIPS].origin.lerp(KNEEL_HIPS, sink)
+	var hip_basis := _fall_from[B.HIPS].basis.slerp(Basis.from_euler(Vector3(-0.09, 0.06, 0.04)), sink)
+	_set_pose(B.HIPS, hips, hip_basis)
+	var chest_basis := _fall_from[B.CHEST].basis.slerp(Basis.from_euler(Vector3(-0.55, 0.10, 0.11)), fold)
+	var chest := hips + (_fall_from[B.CHEST].origin - _fall_from[B.HIPS].origin).lerp(Vector3(-0.025, 0.22, -0.095), fold)
+	_set_pose(B.CHEST, chest, chest_basis)
+	var bow := smoothstep(0.21, KNEEL_TIME, _collapse)
+	_set_pose(B.HEAD, chest + (_fall_from[B.HEAD].origin - _fall_from[B.CHEST].origin).lerp(chest_basis * Vector3.UP * 0.38, bow),
+		_fall_from[B.HEAD].basis.slerp(Basis.from_euler(Vector3(-0.85, 0.17, 0.10)), bow))
+	for thigh: int in [B.LEFT_THIGH, B.RIGHT_THIGH]:
+		var rear := thigh == B.RIGHT_THIGH
+		var tuck := smoothstep(0.02 if rear else 0.0, 0.76 if rear else 0.40, _collapse)
+		var ankle := _fall_from[thigh + 2].origin.lerp(KNEEL_REAR if rear else KNEEL_FRONT, tuck)
+		ankle.y += sin(PI * tuck) * (0.075 if rear else 0.035)
+		var start: Vector3 = hips + hip_basis * (Humanoid.REST[thigh] - Humanoid.REST[B.HIPS])
+		var pole := _fall_from[thigh + 1].origin.lerp(hip_basis * Vector3(0.22 if rear else -0.22, 0.08 if rear else 0.43, -0.44), tuck)
+		_limb(thigh, start, ankle, pole, Vector3.DOWN, _fall_from[thigh + 2].basis.slerp(
+			Basis.from_euler(Vector3(-0.38 if rear else 0.0, 0.0, 0.0)), tuck))
+	for upper: int in [B.AXE_ARM, B.SHIELD_ARM]:
+		var axe := upper == B.AXE_ARM
+		var loose := smoothstep(0.08 if axe else 0.16, 1.04 if axe else KNEEL_TIME, _collapse)
+		var hand := (_fall_from[upper + 2].origin - _fall_from[B.CHEST].origin).lerp(
+			Vector3(0.34, -0.26, -0.13) if axe else Vector3(-0.31, -0.14, -0.29), loose)
+		var elbow := (_fall_from[upper + 1].origin - _fall_from[B.CHEST].origin).lerp(
+			Vector3(0.47 if axe else -0.48, -0.06, 0.08), loose)
+		_arm(upper, chest, chest_basis, hand, elbow, _fall_from[upper + 2].basis.slerp(
+			Basis.from_euler(Vector3(-1.30, -0.14, -0.32) if axe else Vector3(-0.25, 0.25, 0.19)), loose))
 
 
 func flash(impact: Rules.Impact) -> void:
@@ -162,17 +225,23 @@ func _step_gait(motion: Vector2, delta: float, attack_step_id: int) -> void:
 	var attack_step: bool = attack_step_id >= 0
 	var new_attack_step: bool = attack_step and attack_step_id != _attack_step_id
 	if new_attack_step and _swing_leg != null:
+		# Same boot and same path. Ease an early/mid-flight step into a longer
+		# transfer; leave a boot already descending into its plant alone.
+		if _combined and _step_elapsed < 0.65 * _step_duration:
+			_landing_target = 0.67
 		_attack_step_id = attack_step_id
 		new_attack_step = false
 	if _swing_leg == null and (not attack_step or new_attack_step):
 		var left_error: float = _left_leg.planted_at.distance_to(left_home + lead)
 		var right_error: float = _right_leg.planted_at.distance_to(right_home + lead)
 		if new_attack_step or maxf(left_error, right_error) > (0.145 if moving else 0.055):
-			_swing_leg = _left_leg if new_attack_step or left_error > right_error else _right_leg
+			_swing_leg = _left_leg if (new_attack_step and not _combined) or left_error >= right_error else _right_leg
 			if new_attack_step:
 				_attack_step_id = attack_step_id
 			elif moving and _last_step == _swing_leg and minf(left_error, right_error) > 0.11:
 				_swing_leg = _right_leg if _swing_leg == _left_leg else _left_leg
+			_landing_target = 1.0
+			_landing_rate = 1.0
 			_step_elapsed = 0.0
 			_step_duration = Rules.STEP_TIME if new_attack_step else (cadence if moving else 0.19)
 			_step_height = lerpf(0.07, 0.145, clampf(speed / Rules.PLAYER_SPEED, 0.0, 1.0)) if moving else 0.055
@@ -182,7 +251,9 @@ func _step_gait(motion: Vector2, delta: float, attack_step_id: int) -> void:
 	var lift: float = 0.0
 	var progress: float = 0.0
 	if _swing_leg != null:
-		_step_elapsed += delta
+		_landing_rate = lerpf(_landing_rate, _landing_target if attack_step else 1.0, 1.0 - exp(-28.0 * delta))
+		var rate := lerpf(1.0, _landing_rate, sin(PI * _step_elapsed / _step_duration) ** 2)
+		_step_elapsed += delta * rate
 		progress = minf(1.0, _step_elapsed / _step_duration)
 		if progress < 0.7:
 			var home: Vector3 = left_home if _swing_leg == _left_leg else right_home
@@ -224,7 +295,13 @@ func _place_leg(leg: LegPose, side: float, progress: float, lift: float, heading
 	leg.foot = Basis.from_euler(Vector3(pitch, angle_difference(heading, yaw), 0.0))
 
 
-func _sample_action(fighter: Rules.Fighter, settled: bool) -> void:
+# Retiming fades out before peak simulated reach. All channels share the
+# original follow/check/recovery poses; no extra attack or contact clock.
+func _action_age(age: float, lead: float) -> float:
+	return age + lead * smoothstep(0.0, 0.11, age) * (1.0 - smoothstep(0.14, Rules.WINDUP + Rules.ACTIVE * 0.5, age))
+
+
+func _sample_action(fighter: Rules.Fighter, settled: bool, lead: float) -> void:
 	_key(Key.READY, Key.READY, 0.0)
 	_interrupt = 0.0
 	_unwind = 0.0
@@ -239,13 +316,13 @@ func _sample_action(fighter: Rules.Fighter, settled: bool) -> void:
 	var stopped: bool = fighter.impact in [Rules.Impact.BLOCK, Rules.Impact.BREAK]
 	match fighter.phase:
 		Rules.Phase.WINDUP:
-			_windup(fighter.elapsed, fighter.chain_from, fighter.recovery)
+			_windup(_action_age(fighter.elapsed, lead), fighter.chain_from, fighter.recovery)
 		Rules.Phase.ACTIVE:
-			var sweep: float = _release(fighter.elapsed)
+			var sweep: float = _release(_action_age(Rules.WINDUP + fighter.elapsed, lead) - Rules.WINDUP)
 			if stopped:
 				if _contact_at < 0.0:
 					_contact_at = fighter.elapsed
-				sweep = _release(_contact_at)
+				sweep = _release(_action_age(Rules.WINDUP + _contact_at, lead) - Rules.WINDUP)
 				_check_blend = smoothstep(_contact_at, minf(Rules.ACTIVE, _contact_at + 0.075), fighter.elapsed)
 			if sweep < 0.5:
 				_key(Key.LOAD, Key.CREST, 2.0 * sweep)
@@ -255,7 +332,7 @@ func _sample_action(fighter: Rules.Fighter, settled: bool) -> void:
 			_key(Key.CHECK if stopped else Key.FOLLOW, Key.READY,
 				smoothstep(0.0, fighter.recovery, fighter.elapsed))
 		Rules.Phase.INTERRUPTED:
-			_windup(fighter.interrupted_at, fighter.chain_from, fighter.recovery)
+			_windup(_action_age(fighter.interrupted_at, lead), fighter.chain_from, fighter.recovery)
 			_unwind = smoothstep(0.0, Rules.STAGGER, fighter.elapsed)
 			_interrupt = _reaction(fighter.elapsed, Rules.STAGGER)
 
@@ -285,14 +362,12 @@ func _key(from: int, to: int, mix: float) -> void:
 	_mix = mix
 
 
-func _pose_body(recoil: float, flinch: float, delta: float) -> void:
+func _pose_body(recoil: float, flinch: float, delta: float, weight: Vector3, turn: Vector3) -> void:
 	var idle_hip: Vector3 = _idle.position_track_interpolate(0, _idle_time)
 	var walk_hip: Vector3 = _walk.position_track_interpolate(0, _walk_time)
-	var weight: Vector3 = _sample_key(WEIGHT)
 	var hips := Vector3(idle_hip.x * (1.0 - _walk_weight) + 0.55 * _balance.x + 0.045 * _gait_lean.x,
 		lerpf(idle_hip.y, walk_hip.y, _walk_weight * 0.30) + 0.26 * _step_bob - 0.031 * _guard - 0.07 * flinch,
 		0.045 - 0.044 * _guard + 0.046 * recoil + 0.12 * flinch + 0.33 * _balance.y) + weight
-	var turn: Vector3 = _sample_key(CHEST)
 	var stride_twist: float = (_carry.x * 2.6 + (_right_leg.ankle.z - _left_leg.ankle.z - 0.28) * 0.66) * _walk_weight
 	var hip_basis := Basis.from_euler(Vector3(-0.05 * _gait_lean.y,
 		turn.y * 0.52 + 0.23 * stride_twist, -0.48 * _balance.x - 0.07 * _gait_lean.x))

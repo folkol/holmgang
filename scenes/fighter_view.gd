@@ -78,7 +78,9 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 	_strafe_yaw = lerpf(_strafe_yaw, _last_strafe_yaw, blend)
 	_stride = lerpf(_stride, smoothstep(0.03, 1.4, speed), blend)
 	_idle_time = fposmod(_idle_time + delta, Gait.get_animation(&"idle").length)
-	var pelvis: Vector3 = _joint(0)
+	_collapse = minf(KNEEL_TIME, _collapse + delta) if not alive else 0.0
+	var sink := smoothstep(0.03, 0.83, _collapse)
+	var pelvis: Vector3 = _joint(0).lerp(KNEEL_HIPS, sink)
 	_upper.position = pelvis
 	_upper.position.z *= 0.35
 	for side: int in range(2):
@@ -87,6 +89,14 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 		var knee: Vector3 = _joint(first + 1)
 		var ankle: Vector3 = _joint(first + 2)
 		var toe: Vector3 = _joint(first + 3)
+		if not alive:
+			var rear := side == 1
+			var tuck := smoothstep(0.02 if rear else 0.0, 0.76 if rear else 0.40, _collapse)
+			hip = hip.lerp(KNEEL_HIPS + Vector3.RIGHT * (0.14 if rear else -0.14), sink)
+			knee = knee.lerp(Vector3(0.18, 0.10, 0.045) if rear else Vector3(-0.20, 0.48, -0.34), sink)
+			var foot := KNEEL_REAR if rear else KNEEL_FRONT
+			ankle = ankle.lerp(foot, tuck)
+			toe = toe.lerp(foot + Vector3(0, -0.06 if rear else -0.02, -0.17), tuck)
 		_segment(_legs[side * 3], hip, knee, 0.20, 0.21)
 		_segment(_legs[side * 3 + 1], knee, ankle, 0.16, 0.18)
 		var foot_at: Vector3 = ankle.lerp(toe, 0.45)
@@ -115,9 +125,9 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 		_upper.rotation.x -= 0.29 * recoil
 		_upper.position.z += 0.12 * recoil
 	_shield.visible = fighter.shield > 0.0
-	_collapse = move_toward(_collapse, 0.0 if alive else 1.0, delta * 2.4)
-	_rig.rotation.x = -smoothstep(0.0, 1.0, _collapse) * 1.49
-	_rig.position.y = 0.22 * _collapse
+	var fold := smoothstep(0.12, KNEEL_TIME, _collapse)
+	_upper.rotation = _upper.rotation.lerp(Vector3(-0.52, 0.12, 0.13), fold)
+	_axe.rotation.x = lerpf(_axe.rotation.x, -0.86, fold)
 	_update_pulse(delta)
 
 

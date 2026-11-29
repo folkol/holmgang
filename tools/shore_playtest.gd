@@ -224,7 +224,9 @@ func _scenario() -> bool:
 		return false
 	_check(duel.player.hp == 0.0, "No non-HP loss condition")
 	_mouse(MOUSE_BUTTON_RIGHT, false)
-	await create_timer(0.48).timeout
+	await create_timer(0.40).timeout
+	await _capture("15a-knees-buckle")
+	await create_timer(0.80).timeout
 	await _capture("15-defeat")
 	if not await _rematch(true, "16-rematch-from-defeat"):
 		return false

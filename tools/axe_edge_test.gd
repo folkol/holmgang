@@ -9,7 +9,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var ok := true
-	for script: Script in [Skinned, Rigid]:
+	for mode: String in ["planted", "advancing", "rigid"]:
+		var script: Script = Rigid if mode == "rigid" else Skinned
 		var view = script.new()
 		root.add_child(view)
 		view.build(Color.BLUE, Color.WHITE, false)
@@ -23,6 +24,10 @@ func _run() -> void:
 			var elapsed := tick / 60.0
 			fighter.phase = Rules.Phase.WINDUP if elapsed < Rules.WINDUP else Rules.Phase.ACTIVE
 			fighter.elapsed = elapsed if elapsed < Rules.WINDUP else elapsed - Rules.WINDUP
+			if mode == "advancing":
+				fighter.stepped_this_tick = elapsed < Rules.STEP_TIME
+				fighter.motion = Vector2.UP if fighter.stepped_this_tick else Vector2.ZERO
+				view.position.z += fighter.motion.y / 60.0
 			view.pose(fighter, 1.0 / 60.0, false)
 			if script == Skinned:
 				view._skeleton.force_update_all_bone_transforms()
@@ -31,7 +36,7 @@ func _run() -> void:
 			if tick in [15, 16, 17]:
 				scores.append((eye-prev).normalized().dot(head.global_basis.x.normalized()))
 			prev = eye
-		print(script.resource_path, " edge/travel alignment: ", scores)
+		print(mode, " ", script.resource_path, " edge/travel alignment: ", scores)
 		ok = ok and scores.min() > 0.45
 		view.free()
 	quit(0 if ok else 1)
