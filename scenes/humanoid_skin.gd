@@ -50,6 +50,7 @@ static func build(skeleton: Skeleton3D, coat: Color, rival: bool) -> void:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.9
+	material.albedo_texture = preload("res://assets/surfaces/wool.png")
 	body.set_material(material)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Garments"
@@ -70,7 +71,12 @@ static func _body(body: SurfaceTool, coat: Color, rival: bool) -> void:
 		Ring.new(Vector3(0, 1.31, 0), 0.255 if rival else 0.225, 0.163, Bone.CHEST),
 		Ring.new(Vector3(0, 1.41, 0), 0.265 if rival else 0.215, 0.128, Bone.CHEST),
 		Ring.new(Vector3(0, 1.47, 0), 0.095, 0.080, Bone.CHEST),
-	], coat, Vector3.UP, 12)
+	], coat, Vector3.UP, 12, true)
+	var edging := Color("c79859") if rival else Color("dfc383")
+	_tube(body, [Ring.new(Vector3.UP * 0.844, 0.267, 0.213, Bone.HIPS),
+		Ring.new(Vector3.UP * 0.868, 0.268, 0.214, Bone.HIPS)], edging, Vector3.UP, 12)
+	_tube(body, [Ring.new(Vector3(0, 1.646, 0.006), 0.138, 0.124, Bone.HEAD),
+		Ring.new(Vector3(0, 1.673, 0.007), 0.14, 0.126, Bone.HEAD)], edging, Vector3.UP, 10)
 	_tube(body, [
 		Ring.new(Vector3(0, 0.948, 0), 0.253, 0.172, Bone.HIPS),
 		Ring.new(Vector3(0, 0.993, 0), 0.247, 0.168, Bone.HIPS, Bone.CHEST, 0.17),
@@ -89,7 +95,16 @@ static func _body(body: SurfaceTool, coat: Color, rival: bool) -> void:
 		Ring.new(Vector3(0, 1.77, 0.015), 0.106, 0.088, Bone.HEAD),
 		Ring.new(Vector3(0, 1.89 if rival else 1.79, 0.019), 0.005, 0.005, Bone.HEAD),
 	], View.STEEL.darkened(0.35) if rival else View.LEATHER, Vector3.UP, 10)
+	_tube(body, [Ring.new(Vector3(0, 1.568, -0.101), 0.03, 0.032, Bone.HEAD),
+		Ring.new(Vector3(0, 1.62, -0.098), 0.018, 0.016, Bone.HEAD)], View.SKIN, Vector3.UP, 6)
+	if not rival:
+		_tube(body, [Ring.new(Vector3(0, 1.56, 0.10), 0.028, 0.025, Bone.HEAD),
+			Ring.new(Vector3(0, 1.62, 0.118), 0.061, 0.049, Bone.HEAD),
+			Ring.new(Vector3(0, 1.67, 0.105), 0.044, 0.038, Bone.HEAD)], View.LEATHER, Vector3.UP, 8)
 	if rival:
+		_tube(body, [Ring.new(Vector3(0, 1.475, -0.08), 0.042, 0.032, Bone.HEAD),
+			Ring.new(Vector3(0, 1.555, -0.049), 0.11, 0.084, Bone.HEAD),
+			Ring.new(Vector3(0, 1.581, -0.036), 0.115, 0.086, Bone.HEAD)], Color("684632"), Vector3.UP, 10)
 		_tube(body, [
 			Ring.new(Vector3(0, 1.29, 0.02), 0.28, 0.158, Bone.CHEST),
 			Ring.new(Vector3(0, 1.37, 0.02), 0.335, 0.177, Bone.CHEST),
@@ -109,7 +124,9 @@ static func _arm(body: SurfaceTool, upper: int, coat: Color, rival: bool) -> voi
 		Ring.new(REST[elbow], 0.071, 0.064, upper, elbow, 0.50),
 		Ring.new(REST[elbow] + outward * 0.09, 0.075, 0.067, elbow),
 		Ring.new(REST[hand] - outward * 0.055, 0.049, 0.048, elbow, hand, 0.18),
-	], coat, outward, 10)
+	], coat, outward, 10, true)
+	_tube(body, [Ring.new(REST[elbow] + outward * 0.15, 0.075, 0.068, elbow),
+		Ring.new(REST[hand] - outward * 0.065, 0.056, 0.054, elbow)], Color("784a34"), outward, 10)
 	_tube(body, [
 		Ring.new(REST[hand] - outward * 0.062, 0.049, 0.049, elbow, hand, 0.18),
 		Ring.new(REST[hand], 0.066, 0.061, hand),
@@ -129,6 +146,10 @@ static func _leg(body: SurfaceTool, thigh: int) -> void:
 		Ring.new(REST[knee] + Vector3.DOWN * 0.10, 0.087, 0.087, knee),
 		Ring.new(REST[foot], 0.071, 0.076, foot, knee, 0.46),
 	], Color("4a4240"), Vector3.DOWN, 10)
+	for drop: float in [0.14, 0.19]:
+		_tube(body, [Ring.new(REST[knee] + Vector3.DOWN * drop, 0.092, 0.092, knee),
+			Ring.new(REST[knee] + Vector3.DOWN * (drop + 0.027), 0.091, 0.091, knee)],
+			Color("a88662"), Vector3.DOWN, 10)
 	var boot: Vector3 = REST[foot]
 	_tube(body, [
 		Ring.new(boot + Vector3.UP * 0.16, 0.087, 0.091, knee),
@@ -140,22 +161,24 @@ static func _leg(body: SurfaceTool, thigh: int) -> void:
 	], View.LEATHER, Vector3.DOWN, 10)
 
 
-static func _tube(body: SurfaceTool, rings: Array[Ring], color: Color, axis: Vector3, sides: int) -> void:
+static func _tube(body: SurfaceTool, rings: Array[Ring], color: Color, axis: Vector3, sides: int, woven: bool = false) -> void:
 	var across: Vector3 = axis.cross(Vector3.BACK).normalized()
 	var deep: Vector3 = axis.cross(across)
 	body.set_color(color)
+	var uv_axis := axis * 3.0 if woven else Vector3.ZERO
 	for row: int in rings.size() - 1:
 		for side: int in sides:
-			_vertex(body, rings[row], side, sides, across, deep)
-			_vertex(body, rings[row + 1], side, sides, across, deep)
-			_vertex(body, rings[row], side + 1, sides, across, deep)
-			_vertex(body, rings[row], side + 1, sides, across, deep)
-			_vertex(body, rings[row + 1], side, sides, across, deep)
-			_vertex(body, rings[row + 1], side + 1, sides, across, deep)
+			_vertex(body, rings[row], side, sides, across, deep, uv_axis)
+			_vertex(body, rings[row + 1], side, sides, across, deep, uv_axis)
+			_vertex(body, rings[row], side + 1, sides, across, deep, uv_axis)
+			_vertex(body, rings[row], side + 1, sides, across, deep, uv_axis)
+			_vertex(body, rings[row + 1], side, sides, across, deep, uv_axis)
+			_vertex(body, rings[row + 1], side + 1, sides, across, deep, uv_axis)
 
 
-static func _vertex(body: SurfaceTool, ring: Ring, side: int, sides: int, across: Vector3, deep: Vector3) -> void:
+static func _vertex(body: SurfaceTool, ring: Ring, side: int, sides: int, across: Vector3, deep: Vector3, uv_axis: Vector3) -> void:
 	var angle: float = TAU * (side % sides) / sides
+	body.set_uv(Vector2.ZERO if uv_axis == Vector3.ZERO else Vector2(2.0 * side / sides, uv_axis.dot(ring.center)))
 	body.set_bones(ring.bones)
 	body.set_weights(ring.weights)
 	body.add_vertex(ring.center + across * (cos(angle) * ring.radius.x) + deep * (sin(angle) * ring.radius.y))

@@ -187,8 +187,7 @@ func _make_shore() -> void:
 	surface.shader = WATER
 	water.material_override = surface
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	MeshKit.cylinder(self, radius + 0.62, 0.28, Vector3(0, -0.20, 0), Color("3d515a"), 72)
-	MeshKit.cylinder(self, radius, 0.24, Vector3(0, -0.12, 0), Color("56666c"), 72)
+	preload("res://scenes/skerry_mesh.gd").build(self, radius)
 	# Inlaid shore markers do not obstruct footwork.
 	for index: int in range(30):
 		var angle: float = TAU * index / 30.0
