@@ -59,7 +59,7 @@ func _probe_shove() -> void:
 		duel.step(Vector2.ZERO, false, tick == 0, DT)
 		peak = maxf(peak, before.distance_to(duel.rival.at))
 	measure("peak shove displacement per tick (cm)", peak * 100, 10, 25)
-	measure("shove travel (cm)", duel.rival.at.length() * 100, 62, 66)
+	measure("shove travel (cm)", duel.rival.at.length() * 100, 105, 117)
 
 func _probe_block() -> void:
 	var duel := dummy(2.0)

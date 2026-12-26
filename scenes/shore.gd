@@ -3,10 +3,7 @@ extends Node3D
 
 const Rules := preload("res://rules/duel.gd")
 const FeelTrace := preload("res://tools/feel_trace.gd")
-const FighterView := preload("res://scenes/duel_fighter_view.gd")
-const RigidView := preload("res://scenes/fighter_view.gd")
-const SkinnedView := preload("res://scenes/skinned_fighter_view.gd")
-const InkView := preload("res://scenes/ink_fighter_view.gd")
+const FighterView := preload("res://scenes/cel_fighter_view.gd")
 const DuelHUD := preload("res://scenes/duel_hud.gd")
 const MeshKit := preload("res://scenes/mesh_kit.gd")
 const WATER := preload("res://scenes/holme_water.gdshader")
@@ -37,15 +34,9 @@ var _trace: FeelTrace
 
 
 func _ready() -> void:
-	duel.step_swings_enabled = "--planted-swings" not in OS.get_cmdline_user_args()
-	if uses_ink():
-		_make_ring()
-		_player_view = InkView.new()
-		_rival_view = InkView.new()
-	else:
-		_make_shore()
-		_player_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
-		_rival_view = RigidView.new() if uses_rigid_fighters() else SkinnedView.new()
+	preload("res://scenes/holme.gd").new().build(self, Rules.SHORE_RADIUS)
+	_player_view = FighterView.new()
+	_rival_view = FighterView.new()
 	player_anchor.add_child(_player_view)
 	rival_anchor.add_child(_rival_view)
 	_player_view.build(Color("3a7c91"), Color("e4e0cb"), false)
@@ -53,14 +44,6 @@ func _ready() -> void:
 	hud.rematch_requested.connect(_rematch)
 	duel.player.at = LANDING
 	_reset_view()
-
-
-static func uses_ink() -> bool:
-	return not uses_rigid_fighters() and "--skinned-fighters" not in OS.get_cmdline_user_args()
-
-
-static func uses_rigid_fighters() -> bool:
-	return "--rigid-fighters" in OS.get_cmdline_user_args()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -193,10 +176,13 @@ func _face(anchor: Node3D, fighter: Rules.Fighter, toward: Vector2, delta: float
 
 
 func _place_camera() -> void:
-	var focus: Vector3 = player_anchor.position.lerp(rival_anchor.position, 0.48) + Vector3.UP * 1.05
+	var focus: Vector3 = player_anchor.position.lerp(rival_anchor.position, 0.48)
+	focus.y = 1.04
 	var distance: float = 2.85 + camera_gap * 0.53
-	var height: float = 0.91 + camera_gap * 0.13
-	camera.position = focus + Vector3.BACK.rotated(Vector3.UP, camera_bearing) * distance
+	# Keep the real water horizon visible while zooming out.
+	var height := distance * 0.195
+	var bearing := camera_bearing - 0.23
+	camera.position = focus + Vector3.BACK.rotated(Vector3.UP, bearing) * distance
 	camera.position.y += height
 	camera.look_at(focus)
 
@@ -205,7 +191,7 @@ func _show_impact() -> void:
 	var was_player: bool = duel.last_attacker == duel.player
 	var name_text: String = "Your" if was_player else "Rival's"
 	match duel.last_impact:
-		Rules.Impact.PUSH: _event_message = "Shield shove" if duel.last_attacker.attack == Rules.Attack.SHOVE else "Shield slam"
+		Rules.Impact.PUSH: _event_message = "Shield shove" if duel.last_attacker.attack == Rules.Attack.SHOVE else "Shield rim strike"
 		Rules.Impact.MISS: _event_message = "%s swing missed" % name_text
 		Rules.Impact.BLOCK: _event_message = "Rival blocked" if was_player else "You blocked  ·  Your opening"
 		Rules.Impact.BREAK: _event_message = "Rival shield broke" if was_player else "Your shield broke  ·  Blow stopped"
@@ -221,7 +207,7 @@ func _show_impact() -> void:
 	_event_timer = 0.68
 
 
-func _make_ring() -> void:
+func _make_backdrop() -> void:
 	var sky := CanvasLayer.new()
 	sky.layer = -1
 	add_child(sky)
@@ -235,6 +221,10 @@ func _make_ring() -> void:
 	environment.background_mode = Environment.BG_CANVAS
 	environment.background_canvas_max_layer = -1
 	$Environment.environment = environment
+
+
+func _make_ring() -> void:
+	_make_backdrop()
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2.ONE * 12.8

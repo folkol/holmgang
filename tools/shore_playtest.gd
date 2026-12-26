@@ -30,8 +30,7 @@ func _run() -> void:
 		printerr("The Duel playtest requires a rendered window; don't use --headless.")
 		quit(1)
 		return
-	var view: String = "ink" if Shore.uses_ink() else ("rigid" if Shore.uses_rigid_fighters() else "skinned")
-	_capture_dir = CAPTURES.path_join(Time.get_datetime_string_from_system().replace(":", "-") + "-" + view)
+	_capture_dir = CAPTURES.path_join(Time.get_datetime_string_from_system().replace(":", "-") + "-cel")
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_capture_dir)) != OK:
 		printerr("Could not create capture directory")
 		quit(1)
@@ -45,7 +44,6 @@ func _run() -> void:
 	process_frame.disconnect(_observe_frame)
 	_check(not _framing_failure, "Kept both fighters and overhead axe space in frame")
 	_check(_max_camera_step < 0.25, "Camera did not jump sides while circling")
-	print("Fighters: ", view)
 	print("Render: ", OS.get_name(), " / ", DisplayServer.get_name(), " / ",
 		RenderingServer.get_current_rendering_method(), " / ", root.size)
 	_frame_times.sort()
@@ -80,35 +78,19 @@ func _scenario() -> bool:
 		return false
 	await _capture("02-live")
 
-	# The opening is player advantage, not guaranteed damage. Repeat a few ordinary
-	# replies if the rival doesn't choose its optional guarded response right away.
-	var reply_guarded: bool = false
-	for exchange: int in range(3):
-		var event: int = duel.event_id
-		if not await _until(func() -> bool: return duel.event_id > event, "Opening rival attack"):
-			return false
-		if not _check(duel.last_attacker == duel.rival and duel.last_impact == Rules.Impact.BLOCK,
-				"Passive guard blocks the covered blow (impact %s, guarding %s, gap %.2f)" % [
-					Rules.Impact.keys()[duel.last_impact], duel.player.guarding, _gap()]):
-			return false
-		_check(duel.player.hp == Rules.MAX_HP and duel.player.shield < Rules.MAX_SHIELD, "Block costs shield, not HP")
-		if exchange == 0:
-			await _capture("03-player-block")
-		event = duel.event_id
-		await _tap_mouse(MOUSE_BUTTON_LEFT)
-		if not await _until(func() -> bool: return duel.event_id > event, "Reply resolves"):
-			return false
-		_check(duel.last_attacker == duel.player, "Player's reply resolves before a repeat rival attack")
-		if duel.last_impact == Rules.Impact.BLOCK:
-			reply_guarded = true
-			await _capture("04-rival-guards-reply")
-			break
-	# The choice is deliberately non-deterministic; the report says whether it was observed.
-	print("Rival guarded a reply: ", reply_guarded)
+	if not await _until(func() -> bool: return duel.event_id > 0, "Opening rival attack"):
+		return false
+	_check(duel.last_attacker == duel.rival and duel.last_impact == Rules.Impact.BLOCK
+		and duel.player.hp == Rules.MAX_HP and duel.player.shield < Rules.MAX_SHIELD, "Block costs shield, not HP")
+	await _capture("03-player-block")
+	await _tap_mouse(MOUSE_BUTTON_LEFT)
+	if not await _until(func() -> bool: return duel.event_id > 1, "Reply resolves"):
+		return false
+	_check(duel.last_attacker == duel.player, "Player's reply resolves before a repeat rival attack")
 
-	# Win by reading the raised axe, stepping back just enough, then closing into the recovery.
+	# Backstep after the rival commits, then dash in to punish the miss.
 	var punished: int = 0
-	for exchange: int in range(7):
+	for exchange: int in range(12):
 		if duel.result != Rules.Result.LIVE:
 			break
 		if not await _until(func() -> bool: return (duel.rival.phase == Rules.Phase.WINDUP
@@ -116,18 +98,16 @@ func _scenario() -> bool:
 			return false
 		if duel.result != Rules.Result.LIVE:
 			break
+		await _until(func() -> bool: return duel.rival.elapsed >= 0.075, "Read the windup before dodging")
 		_key(KEY_S, true)
 		if exchange == 0:
 			await _until(func() -> bool: return (duel.rival.phase == Rules.Phase.WINDUP
 				and duel.rival.elapsed >= Rules.WINDUP * 0.65), "Rival raises axe")
 			await _capture("05-windup-step-back")
-		var spaced: bool = await _until(func() -> bool: return (_gap() >= 2.88
-			or duel.rival.phase == Rules.Phase.RECOVERY or duel.result != Rules.Result.LIVE), "Retreat out of range")
+		var spaced: bool = await _until(func() -> bool: return (duel.rival.phase == Rules.Phase.RECOVERY
+			or duel.result != Rules.Result.LIVE), "Retreat out of range")
 		_key(KEY_S, false)
 		if not spaced:
-			return false
-		if not await _until(func() -> bool: return (duel.rival.phase == Rules.Phase.RECOVERY
-				or duel.result != Rules.Result.LIVE), "Swing finishes or bleed decides the bout"):
 			return false
 		if duel.result != Rules.Result.LIVE:
 			break
@@ -136,13 +116,9 @@ func _scenario() -> bool:
 		if exchange == 0:
 			await _capture("06-whiff-recovery")
 		_key(KEY_W, true)
-		var closed: bool = await _until(func() -> bool: return _gap() <= 2.30 or duel.result != Rules.Result.LIVE,
-			"W closes into reach")
-		_key(KEY_W, false)
-		if not closed or duel.result != Rules.Result.LIVE:
-			break
 		var before: float = duel.rival.bleed
 		await _tap_mouse(MOUSE_BUTTON_LEFT)
+		_key(KEY_W, false)
 		if not await _until(func() -> bool: return duel.rival.bleed > before or duel.result != Rules.Result.LIVE,
 				"Punish lands before the rival can swing again"):
 			return false
@@ -156,18 +132,16 @@ func _scenario() -> bool:
 	if not await _rematch(false, "09-rematch-from-victory"):
 		return false
 
-	# Force space during approach, then orbit an already committed rival at the edge.
-	var start_distance: float = _camera_distance()
+	# Backing out is safe in open space, but not at the shore.
 	_key(KEY_S, true)
 	if not await _until(func() -> bool: return duel.player.at.length() >= Rules.FOOT_LIMIT - 0.002, "Retreat reaches the marked shore"):
 		return false
+	_check(duel.event_id == 0 and _gap() > Rules.REACH, "Player can disengage before another rush")
 	var edge: Vector2 = duel.player.at
-	_check(shore.camera_gap > 3.7 and _camera_distance() > start_distance + 0.1,
-		"Automatic camera pulls back with the gap")
-	await _capture("10-wide-at-shore")
+	await _capture("10-pursuit-at-shore")
 	await create_timer(0.20).timeout
 	_key(KEY_S, false)
-	_check(duel.player.at.distance_to(edge) < 0.20 and duel.result == Rules.Result.LIVE, "Outward travel stops without a forfeit")
+	_check(absf(duel.player.at.length() - edge.length()) < 0.02 and duel.result == Rules.Result.LIVE, "Outward travel stops without a forfeit")
 	if not await _until(func() -> bool: return duel.rival.phase == Rules.Phase.WINDUP, "Rival telegraphs at the shoreline"):
 		return false
 	var orbit_start: Vector2 = duel.player.at
@@ -230,12 +204,12 @@ func _scenario() -> bool:
 
 
 func _chain() -> bool:
-	# Try the buffer in open space so the rival cannot interrupt the setup.
+	# Start outside even the lunging axe's reach so the first attack can chain.
 	_key(KEY_S, true)
-	var spaced: bool = await _until(func() -> bool: return _gap() >= 4.15, "Space for a two-swing chain")
-	_key(KEY_S, false)
-	if not spaced:
+	if not await _until(func() -> bool: return _gap() > 4.1, "Space for a two-swing chain"):
 		return false
+	_key(KEY_S, false)
+	await create_timer(0.10).timeout
 	var swing: int = duel.player.swing_id
 	var before: Vector2 = duel.player.at
 	_key(KEY_W, true)
@@ -248,14 +222,13 @@ func _chain() -> bool:
 	if not await _until(func() -> bool: return (duel.player.phase == Rules.Phase.WINDUP
 		and duel.player.elapsed >= Rules.WINDUP * 0.60), "Reach the moving windup pose"):
 		return false
-	if duel.step_swings_enabled:
-		await _capture("19-advance-swing")
+	await _capture("19-advance-swing")
 	if not await _until(func() -> bool: return duel.player.phase == Rules.Phase.RECOVERY,
 			"First swing reaches follow-through"):
 		return false
 	var after: Vector2 = duel.player.at
-	_check(absf(before.distance_to(after) - (0.30 if duel.step_swings_enabled else 0.0)) < 0.015,
-		"One attack step (or none in the planted A/B) even after releasing W")
+	_check(absf(before.distance_to(after) - Rules.PLAYER_LUNGE) < 0.015,
+		"One attack step even after releasing W")
 	var repeated := await _until(func() -> bool: return duel.player.swing_id == swing + 2 and duel.player.chain_from >= 0.0,
 			"Held LMB starts another swing from follow-through")
 	_mouse(MOUSE_BUTTON_LEFT, false)
@@ -277,19 +250,17 @@ func _chain() -> bool:
 func _over_retreat() -> bool:
 	# A third bout checks wider framing without teleporting either fighter. Leave the
 	# rival committed to a miss, then keep retreating until the opening is wasted.
-	_key(KEY_W, true)
-	var approached: bool = await _until(func() -> bool: return _gap() < 2.17, "Advance to draw a swing")
-	_key(KEY_W, false)
-	if not approached or not await _until(func() -> bool: return duel.rival.phase == Rules.Phase.WINDUP,
+	if not await _until(func() -> bool: return duel.rival.phase == Rules.Phase.WINDUP,
 			"Rival commits before the long retreat"):
 		return false
 	_key(KEY_S, true)
-	var wide: bool = await _until(func() -> bool: return _gap() > 5.35, "Fighters separate during the long retreat")
+	var start_distance := _camera_distance()
+	var wide: bool = await _until(func() -> bool: return _gap() > 4.10, "Fighters separate during the long retreat")
 	if wide:
 		_check(duel.rival.phase == Rules.Phase.RECOVERY and duel.rival.impact == Rules.Impact.MISS,
 			"Rival remains committed during the long retreat's miss recovery")
 		await _capture("17-wide-miss-recovery")
-		wide = await _until(func() -> bool: return shore.camera_gap > 5.55, "Camera follows the widening gap")
+		wide = await _until(func() -> bool: return shore.camera_gap > 3.55 and _camera_distance() > start_distance + 0.4, "Camera follows the widening gap")
 	_key(KEY_S, false)
 	if not wide:
 		return false

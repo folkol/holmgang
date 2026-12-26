@@ -33,7 +33,7 @@ None of these sources specifies a correct touchdown frame for an axe animation. 
 
 ## Trying the implemented comparison
 
-B is the default skinned view. Append `-- --separate-step-pose` to the normal launch command for A: the same rules and advancing displacement, with the earlier animation. This is **not** `--planted-swings`, which changes the simulation. `tools/combined_pose_test.gd` exercises fresh input from rest and while either boot is airborne, comparing early hand travel against A and checking the support anchor. The rigid view is unchanged.
+The game uses the combined step and swing. `tools/combined_pose_test.gd` exercises fresh input from rest and while either boot is airborne, checking hand travel and the shared gait's support anchor.
 
 ## How to judge it
 

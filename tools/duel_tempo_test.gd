@@ -41,14 +41,14 @@ func _strike(gap: float, angle: float, brace: bool, existing_bleed: float = 0.0)
 
 func _check_wounds() -> void:
 	var ordinary := _strike(1.8, 0.0, false, 3.0)
-	_check(ordinary.player.bleed > 3.0 and ordinary.player.bleed <= 3.05,
-		"A light cut adds a small bleed even above the old cap")
+	_check(ordinary.player.hp < 70.0 and ordinary.player.bleed > 3.5 and ordinary.player.bleed <= 4.0,
+		"A centered close cut costs over 30 HP and stacks bleeding")
 	var glancing := _strike(2.45, 0.5, false)
 	_check(glancing.player.cut_id == 1 and glancing.player.bleed > 0.0 and glancing.player.bleed <= 0.05,
 		"Off-center crest contact stays light")
 	var four_cut_hp: float = Rules.MAX_HP - 4.0 * (Rules.MAX_HP - glancing.player.hp)
 	_check(four_cut_hp / (4.0 * maxf(glancing.player.bleed, 0.0001)) >= 180.0,
-		"Four ordinary cuts from full health leave at least three minutes of bleed time")
+		"Four glancing cuts from full health leave at least three minutes of bleed time")
 	var blocked := _strike(2.45, 0.0, true)
 	_check(blocked.last_impact == Rules.Impact.BLOCK and blocked.player.hp == Rules.MAX_HP
 		and blocked.player.bleed == 0.0, "Brace still stops a clean hit")

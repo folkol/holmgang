@@ -30,7 +30,7 @@ class Ring:
 		weights = PackedFloat32Array([1.0 - mix, mix, 0.0, 0.0])
 
 
-static func build(skeleton: Skeleton3D, coat: Color, rival: bool) -> void:
+static func bind_skeleton(skeleton: Skeleton3D) -> void:
 	for bone: int in REST.size():
 		var parent: int = PARENTS[bone]
 		var origin: Vector3 = REST[bone] if parent < 0 else REST[bone] - REST[parent]
@@ -38,6 +38,10 @@ static func build(skeleton: Skeleton3D, coat: Color, rival: bool) -> void:
 		skeleton.set_bone_parent(bone, parent)
 		skeleton.set_bone_rest(bone, Transform3D(Basis.IDENTITY, origin))
 	skeleton.reset_bone_poses()
+
+
+static func build(skeleton: Skeleton3D, coat: Color, rival: bool) -> void:
+	bind_skeleton(skeleton)
 	var body := SurfaceTool.new()
 	body.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_body(body, coat, rival)

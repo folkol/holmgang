@@ -9,17 +9,15 @@ var _failed: bool
 
 
 func _initialize() -> void:
-	var planted: Dictionary = _timeline(false, Vector2.ZERO)
-	var baseline: Dictionary = _timeline(false, ADVANCE)
-	var stepping: Dictionary = _timeline(true, ADVANCE)
-	_check(planted == baseline and not baseline.has("motion"), "A/B baseline plants even with W held")
-	_check(_timeline(true, Vector2.ZERO) == planted, "Neutral swing still plants and misses outside reach")
-	_check(_timeline(true, Vector2.DOWN).has("motion"), "Retreat can overlap windup")
+	var planted := _timeline(Vector2.ZERO)
+	var stepping := _timeline(ADVANCE)
+	_check(not planted.has("motion") and planted.impact == Rules.Impact.MISS, "Neutral swing plants and misses outside reach")
+	_check(_timeline(Vector2.DOWN).has("motion"), "Retreat can overlap windup")
 	_check(stepping.has("motion") and stepping.motion == stepping.accepted and stepping.impact == Rules.Impact.CUT,
 		"A simultaneous advance starts moving on acceptance and can bring a swing into range")
-	_check(stepping.event > stepping.motion and stepping.ready == baseline.ready,
+	_check(stepping.event > stepping.motion and stepping.ready == planted.ready,
 		"Displacement precedes contact without changing ordinary recovery eligibility")
-	print("Accepted / first motion / outcome / ready ticks: planted ", baseline, "; stepping ", stepping)
+	print("Accepted / first motion / outcome / ready ticks: planted ", planted, "; stepping ", stepping)
 	_check_stride_and_chain()
 	_check_limits_and_aim()
 	_check_interruption()
@@ -40,9 +38,8 @@ func _bout(gap: float) -> Rules:
 	return duel
 
 
-func _timeline(enabled: bool, intent: Vector2) -> Dictionary:
+func _timeline(intent: Vector2) -> Dictionary:
 	var duel := _bout(2.65)
-	duel.step_swings_enabled = enabled
 	var start: Vector2 = duel.player.at
 	var ticks: Dictionary = {}
 	for tick: int in range(1, 60):
@@ -133,9 +130,8 @@ func _check_rival() -> void:
 			var before: Vector2 = duel.rival.at
 			duel.step(Vector2.ZERO, false, false, TICK)
 			if duel.rival.swing_id == 1:
-				var committed: bool = gap > 2.05
-				_check((duel.rival.at.y > before.y) == committed,
-					"Rival carries forward approach, but does not receive free travel inside its preferred range")
+				_check(duel.rival.at.y > before.y and duel.rival.step_distance == Rules.STEP_DISTANCE,
+					"Rival commits a normal forward step even inside its preferred range")
 				break
 		_check(duel.rival.swing_id == 1, "Rival started the expected swing")
 

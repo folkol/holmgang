@@ -27,6 +27,9 @@ var _kicker: Label
 var _title: Label
 var _subtitle: Label
 var _rematch: Button
+var _footer: Label
+const CONTROLS := "W / S  In / out   ·   A / D  Circle   ·   LMB  Axe   ·   RMB  Shove / rim   ·   W + attack  Lunge   ·   Release  Block"
+const MOTION_CREDIT := "Motion adapted from Open Motion Project · ACCAD/The Ohio State University · CC BY 3.0\naccad.osu.edu/research/motion-lab/mocap-system-and-data · creativecommons.org/licenses/by/3.0/"
 var _event: PanelContainer
 var _caption: Label
 
@@ -55,8 +58,10 @@ func _ready() -> void:
 
 	_event = _panel(surface, Vector2(0.5, 1.0), Rect2(-233, -118, 466, 0))
 	_caption = _label(_event, "", 19, PALE, true)
-	var footer: PanelContainer = _panel(surface, Vector2(0.5, 1.0), Rect2(-320, -51, 640, 0))
-	_label(footer, "W / S  Advance / retreat   ·   A / D  Circle   ·   Hold LMB  Axe   ·   Hold RMB  Shove / slam   ·   Release  Block", 15, MUTED, true)
+	var footer: PanelContainer = _panel(surface, Vector2(0.5, 1.0), Rect2(-320, -51, 640, 36))
+	footer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	footer.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_footer = _label(footer, CONTROLS, 15, MUTED, true)
 	arrival()
 
 
@@ -68,6 +73,8 @@ func arrival() -> void:
 
 
 func start() -> void:
+	_footer.text = CONTROLS
+	_footer.add_theme_font_size_override("font_size", 15)
 	_show_readouts(true)
 	_banner.hide()
 	_event.hide()
@@ -79,6 +86,8 @@ func finish(result: Rules.Result) -> void:
 	_subtitle.text = "Your rival can fight no more." if won else "Your strength gives out."
 	_banner.show()
 	_rematch.show()
+	_footer.add_theme_font_size_override("font_size", 12)
+	_footer.text = MOTION_CREDIT
 
 
 func present(duel: Rules, message: String) -> void:
@@ -131,7 +140,9 @@ func _update_card(card: Readout, fighter: Rules.Fighter) -> void:
 	card.hp.text = "HP  %d / %d" % [ceili(fighter.hp), Rules.MAX_HP]
 	card.hp_bar.value = fighter.hp
 	card.shield.text = "SHIELD  %d%%" % ceili(fighter.shield) if fighter.shield > 0.0 else "SHIELD  BROKEN"
-	if fighter.shield > 0.0 and fighter.brace_strain >= 0.68:
+	if fighter.shield > 0.0 and fighter.guard_open > 0.0:
+		card.shield.text += "  ·  OPEN"
+	elif fighter.shield > 0.0 and fighter.brace_strain >= 0.68:
 		card.shield.text += "  ·  TIRED"
 	card.shield_bar.value = fighter.shield
 	card.blood.text = "BLEED  −%.2f HP/s" % fighter.bleed if fighter.bleed > 0.0 else "NO BLEED"

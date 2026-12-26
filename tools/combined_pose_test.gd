@@ -1,5 +1,6 @@
 extends SceneTree
-## Drive real input through the rules and compare both skinned poses at the same world positions.
+## Drive real input and verify the advancing swing inherits an airborne boot.
+# Test the shared gait before the cel rig's reach limiter releases a trailing toe.
 const View := preload("res://scenes/skinned_fighter_view.gd")
 const Rules := preload("res://rules/duel.gd")
 const DT := 1.0 / 60.0
@@ -24,15 +25,10 @@ func _case(side: int) -> void:
 	duel.rival.at = Vector2(0, -1.0)
 	duel.rival.phase = Rules.Phase.INTERRUPTED
 	duel.rival.elapsed = -5.0
-	var views: Array[View] = []
-	for combined: bool in [false, true]:
-		var v := View.new()
-		root.add_child(v)
-		v.build(Color.BLUE, Color.WHITE, false)
-		v.reset_pose()
-		v._combined = combined
-		views.append(v)
-	var b := views[1]
+	var b := View.new()
+	root.add_child(b)
+	b.build(Color.BLUE, Color.WHITE, false)
+	b.reset_pose()
 	var airborne: View.LegPose
 	var support: View.LegPose
 	var plant: Vector3
@@ -49,9 +45,8 @@ func _case(side: int) -> void:
 			plant = support.planted_at
 		var before := duel.player.at
 		duel.step(Vector2.UP if tick > 0 and (side != 0 or click) else Vector2.ZERO, click, false, DT)
-		for v: View in views:
-			v.position = Vector3(duel.player.at.x, 0, duel.player.at.y)
-			v.pose(duel.player, DT, false)
+		b.position = Vector3(duel.player.at.x, 0, duel.player.at.y)
+		b.pose(duel.player, DT, false)
 		if click and airborne != null:
 			_check(b._swing_leg == airborne, "Did not inherit airborne boot")
 		# Only the inherited flight owns this plant, not the next stride of the same leg.
@@ -63,12 +58,8 @@ func _case(side: int) -> void:
 		if accepted >= 0 and absi(tick - accepted - release_tick) <= 2 and hand.z < previous_hand.z and before != duel.player.at:
 			overlap += 1
 		previous_hand = hand
-		if accepted >= 0 and tick - accepted == release_tick:
-			var baseline := views[0]._skeleton.get_bone_global_pose(View.B.AXE_HAND).origin
-			_check(hand.z < baseline.z - 0.025, "No earlier hand release in moving pose")
 		if accepted >= 0 and tick - accepted >= 24:
 			break
 	_check(accepted >= 0 and overlap >= 2, "No sustained overlap of hand release and body travel")
 	print("Entry ", side, ": click tick ", accepted, ", overlapping samples ", overlap)
-	for v: View in views:
-		v.free()
+	b.free()
