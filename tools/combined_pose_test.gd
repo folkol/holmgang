@@ -38,6 +38,7 @@ func _case(side: int) -> void:
 	var plant: Vector3
 	var accepted := -1
 	var overlap := 0
+	var release_tick := roundi(Rules.WINDUP / DT) - 1
 	var previous_hand := Vector3.ZERO
 	for tick: int in 80:
 		var click := accepted < 0 and tick > 0 and (side == 0 or (b._swing_leg != null and b._step_elapsed / b._step_duration < 0.5 and ((side < 0) == (b._swing_leg == b._left_leg))))
@@ -53,13 +54,16 @@ func _case(side: int) -> void:
 			v.pose(duel.player, DT, false)
 		if click and airborne != null:
 			_check(b._swing_leg == airborne, "Did not inherit airborne boot")
-		if accepted >= 0 and airborne != null and b._swing_leg == airborne:
+		# Only the inherited flight owns this plant, not the next stride of the same leg.
+		if accepted >= 0 and b._swing_leg != airborne:
+			airborne = null
+		if accepted >= 0 and airborne != null:
 			_check(b.to_global(support.ankle).distance_to(plant) < 0.001, "Support boot slipped")
 		var hand := b._skeleton.get_bone_global_pose(View.B.AXE_HAND).origin
-		if accepted >= 0 and tick - accepted in [10, 11, 12, 13] and hand.z < previous_hand.z and before != duel.player.at:
+		if accepted >= 0 and absi(tick - accepted - release_tick) <= 2 and hand.z < previous_hand.z and before != duel.player.at:
 			overlap += 1
 		previous_hand = hand
-		if accepted >= 0 and tick - accepted == 12:
+		if accepted >= 0 and tick - accepted == release_tick:
 			var baseline := views[0]._skeleton.get_bone_global_pose(View.B.AXE_HAND).origin
 			_check(hand.z < baseline.z - 0.025, "No earlier hand release in moving pose")
 		if accepted >= 0 and tick - accepted >= 24:

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="640" viewBox="0 0 512 320">
+<g stroke="#191831" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<!-- Tidewalker: swept raven hair, split sea-green headband -->
+<path fill="#252440" d="M52 56Q24 6 6 39L20 37 4 58 20 53 12 74 40 56 26 85 61 64Z"/>
+<path fill="#08bdc0" d="M56 59Q34 79 5 69L18 84 7 92Q38 96 57 74L28 117 54 100 66 66Z"/>
+<path fill="#f09261" d="M49 61L126 49 130 81 147 96 129 101 125 124 105 137 67 127 61 104Q32 102 37 81L51 78Z"/>
+<path fill="#ffca86" stroke="none" d="M85 65L123 61 128 85 140 94 120 96 115 106 88 104Z"/>
+<path fill="#252440" d="M51 79Q20 57 32 28L44 36 44 11 67 24 95 5 94 18Q128 3 151 25L130 32 142 44 113 58 78 57 71 88 62 77Z"/>
+<path fill="#525780" stroke="none" d="M55 29L70 36 87 18 80 35Q115 15 133 25L106 32 114 37 77 44Z"/>
+<path fill="#08bcbd" d="M35 55Q75 36 132 48L130 64Q78 56 43 73Z"/>
+<path fill="none" stroke="#92ffda" stroke-width="3" d="M51 55Q81 46 107 50"/>
+<path fill="#fff7de" d="M91 72L122 79Q111 104 91 72Z"/><path fill="#191831" d="M90 67L123 78 106 78Z"/><circle cx="112" cy="81" r="3"/>
+<path fill="#252440" d="M68 90L82 108 93 98 102 105 124 102 132 115 125 139 110 133 99 151 69 130 54 105 68 111Z"/>
+<path fill="#fff9da" stroke-width="2" d="M96 113L127 107 122 118 105 120Z"/><path fill="none" stroke="#555480" stroke-width="4" d="M76 117L92 135M104 130L102 136"/>
+<circle cx="50" cy="98" r="7" fill="#ffbf42" stroke-width="3"/>
+<!-- Rival: sunset beard and a split iron helm -->
+<g transform="translate(160)">
+<path fill="#e77b43" d="M34 59Q29 88 10 101L28 102 14 120 70 111 75 58Z"/>
+<path fill="#ffaf69" d="M42 56L123 52 128 81 147 97 123 102 113 132 50 106Z"/>
+<path fill="#fff9df" d="M79 72L115 80Q100 102 79 72Z"/><circle cx="104" cy="82" r="3"/><path d="M76 66L116 78 94 76Z"/>
+<path fill="#b9372c" d="M48 75L76 103 104 92 126 100 138 121 125 117 126 146 101 136 89 155 45 131 26 110 46 113Z"/>
+<path fill="#ff7737" stroke="none" d="M53 93L77 112 102 97 124 103 128 111 113 106 84 118 99 123 89 144 66 127 75 129Z"/>
+<path fill="#ffeed3" stroke-width="3" d="M91 115L124 110 114 119Z"/>
+<path fill="#576487" d="M26 73Q20 18 74 15Q121 11 130 60L59 70 51 98 29 92Z"/>
+<path fill="#b1c8cc" stroke="none" d="M48 48Q71 14 96 24L118 49Z"/>
+<path fill="#f4ac41" d="M23 56Q83 39 134 54L135 68 119 67 114 90 104 87 104 64Q65 62 25 74Z"/>
+<path fill="#ffda74" d="M90 47L78 15 93 10 108 49Z"/>
+<path fill="#fff1bb" d="M50 46Q14 53 8 6Q26 29 54 22L65 32Z"/>
+<circle fill="#fbc052" cx="51" cy="46" r="13"/><circle fill="#fff6ac" cx="50" cy="44" r="4" stroke="none"/>
+</g>
+<!-- Long bearded axe, pivot at 46,142 -->
+<g transform="translate(320)">
+<path fill="#c56536" d="M41 12L55 9 49 181 34 184Z"/><path stroke="#ffbe63" stroke-width="3" d="M49 77L45 119"/>
+<path fill="#566183" d="M9 29L49 23Q68 23 78 6Q100 48 73 91L65 67 49 53 11 57Z"/>
+<path fill="#abcfd9" stroke="none" d="M15 33L50 27 68 22 58 37 21 41Z"/>
+<path fill="#f2fff9" stroke-width="3" d="M78 6Q100 48 73 91L65 67Q78 49 69 17Z"/>
+<path fill="#ffc550" stroke-width="3" d="M37 24L55 22 53 57 35 58ZM32 170L51 169 51 184 31 186Z"/>
+</g>
+<!-- Sea and ember tunics -->
+<g transform="translate(0 160)">
+<path fill="#12638a" d="M23 17L80 6 113 28 93 84 107 110 49 122 10 109 26 76 8 39Z"/>
+<path fill="#11babc" stroke="none" d="M31 29L104 29 89 74 60 79 72 67Z"/>
+<path fill="#fff2bd" d="M11 45L5 22 23 26 26 9 45 14 71 6 108 19 118 38 101 36 90 54 57 40 53 50 30 39Z"/>
+<path fill="#75343b" d="M39 36L55 41 93 82 73 85Z"/>
+<path fill="#30223b" d="M24 75L95 78 97 94 20 91Z"/><path fill="#ffc453" d="M63 74L88 75 87 96 63 94Z"/>
+<path fill="none" stroke="#74fadd" stroke-width="4" d="M21 105L49 114 95 105"/>
+</g>
+<g transform="translate(128 160)">
+<path fill="#962537" d="M25 12L93 12 119 40 96 84 110 112 47 121 10 110 24 80 7 36Z"/>
+<path fill="#f25131" stroke="none" d="M35 24L110 40 92 77 52 77 65 64Z"/>
+<path fill="#493149" d="M9 47L6 20 22 22 25 5 39 11 68 6 103 15 120 41 100 40 88 56 53 38 49 48 28 40Z"/>
+<path fill="#ffc355" d="M82 34L100 49 83 63 67 47Z"/>
+<path fill="#332438" d="M22 74L99 78 96 95 20 90Z"/><path fill="#ffb442" d="M64 74L90 76 88 96 64 94Z"/>
+<path fill="none" stroke="#ff9e43" stroke-width="4" d="M22 105L46 113 99 106"/>
+</g>
+<!-- Roundshield -->
+<g transform="translate(320 256)">
+<circle r="60" fill="#646885"/><circle r="52" fill="#f3bb59" stroke-width="3"/><circle r="46" fill="#763641" stroke-width="3"/>
+<path fill="#f9cf73" stroke="none" d="M0-44L12-18 38-23 23 0 38 23 12 18 0 44-12 18-38 23-23 0-38-23-12-18Z"/>
+<circle r="21" fill="#576583"/><path fill="#d5ece4" stroke="none" d="M-15 2Q-13-19 9-14L14-7-10 6Z"/>
+<path fill="none" stroke="#e5e9d8" stroke-width="4" d="M-53-16Q-42-49-12-54M41 37L52 20"/>
+</g>
+<!-- Boots and fist -->
+<g transform="translate(416 0)">
+<path fill="#593245" d="M10 10L50 4 59 43Q88 42 91 66L58 74 9 72 16 54Z"/>
+<path fill="#251f37" d="M12 61L56 64 89 59 91 69 56 76 9 72Z"/>
+<path fill="#b5633c" d="M6 12L54 4 59 21 9 28Z"/><path stroke="#ffc45b" stroke-width="4" d="M24 37L51 31M27 46L50 41"/>
+</g>
+<g transform="translate(416 96)">
+<path fill="#d66843" d="M11 47L6 23 16 9 44 6 56 14 60 37 53 50 30 57Z"/>
+<path fill="#ffc078" stroke-width="3" d="M7 25L14 10 44 6 56 14 57 28 27 35 22 22Z"/><path stroke-width="3" d="M32 10L36 24M45 10L48 21"/>
+</g></g></svg>

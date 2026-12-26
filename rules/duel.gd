@@ -4,16 +4,16 @@ extends RefCounted
 const SHORE_RADIUS: float = 5.6
 const FOOT_LIMIT: float = SHORE_RADIUS - 0.28
 const MIN_GAP: float = 1.42
-const PLAYER_SPEED: float = 3.65
-const RIVAL_SPEED: float = 2.65
+const PLAYER_SPEED: float = 5.35
+const RIVAL_SPEED: float = 3.95
 const REACH: float = 2.47
-const WINDUP: float = 0.235
-const ACTIVE: float = 0.17
+const WINDUP: float = 8.0 / 60.0
+const ACTIVE: float = 8.0 / 60.0
 const STEP_DISTANCE: float = 0.30
 const STEP_TIME: float = WINDUP + 0.04
-const PLAYER_RECOVERY: float = 0.32
-const RIVAL_RECOVERY: float = 0.68
-const CHAIN_AFTER: float = 0.17
+const PLAYER_RECOVERY: float = 0.19
+const RIVAL_RECOVERY: float = 0.46
+const CHAIN_AFTER: float = 0.08
 const MAX_HP: float = 100.0
 const MAX_SHIELD: float = 100.0
 const PLAYER_START := Vector2(0.0, 2.1)
@@ -22,12 +22,20 @@ const RIVAL_START := Vector2(0.0, -1.4)
 const STAGGER: float = 0.24
 
 enum Phase { READY, WINDUP, ACTIVE, RECOVERY, INTERRUPTED }
-enum Impact { NONE, MISS, BLOCK, BREAK, CUT }
+enum Impact { NONE, MISS, BLOCK, BREAK, CUT, PUSH }
+enum Attack { AXE, SHOVE, SLAM }
+const SHOVE_RANGE := 1.85
+const AXE_COST := 34.0
+const SHOVE_COST := 28.0
+const SLAM_COST := 42.0
+const ARM_REGEN := 48.0
 enum Result { LIVE, VICTORY, DEFEAT }
 
 class Fighter:
 	var at: Vector2
 	var motion: Vector2
+	var stride: Vector2 # Local steering velocity, separate from committed steps and recoil.
+	var recoil: Vector2
 	var hp: float = MAX_HP
 	var shield: float = MAX_SHIELD
 	var bleed: float
@@ -41,8 +49,29 @@ class Fighter:
 	var impact: Impact = Impact.NONE
 	var swing_id: int
 	var combo: int
+	var attack := Attack.AXE
+	var axe_energy := 100.0
+	var shield_energy := 100.0
+	var axe_count := 0
+	var resting_axe := false
+	var resting_shield := false
+
+	func can_pay(kind: Attack) -> bool:
+		if kind == Attack.AXE:
+			return not resting_axe and axe_energy >= AXE_COST
+		return shield > 0 and not resting_shield and shield_energy >= (SHOVE_COST if kind == Attack.SHOVE else SLAM_COST)
+
+	func rest_arms(dt: float) -> void:
+		if phase == Phase.READY or attack != Attack.AXE:
+			axe_energy = minf(100.0, axe_energy + ARM_REGEN * dt)
+		if phase == Phase.READY or attack == Attack.AXE:
+			shield_energy = minf(100.0, shield_energy + ARM_REGEN * dt)
+		if axe_energy >= 75.0:
+			resting_axe = false
+		if shield_energy >= 75.0:
+			resting_shield = false
+
 	var footwork_scale: float = 1.0
-	var prepared_guard: bool
 	var interrupted_at: float
 	var cut_id: int
 	# Recovery time at takeoff, or -1 for a fresh swing. The view uses this to
@@ -52,13 +81,20 @@ class Fighter:
 	var step_coasting: bool
 	var stepped_this_tick: bool
 
-	func start_swing(toward: Vector2, follow_through: float = -1.0) -> void:
+	func start_swing(toward: Vector2, follow_through: float = -1.0, kind := Attack.AXE) -> void:
+		attack = kind
+		if attack == Attack.AXE:
+			axe_count += 1
+			axe_energy -= AXE_COST
+			resting_axe = axe_energy < AXE_COST
+		else:
+			shield_energy -= SHOVE_COST if attack == Attack.SHOVE else SLAM_COST
+			resting_shield = shield_energy < SHOVE_COST
 		step_distance = 0.0
 		combo = combo + 1 if follow_through >= 0.0 else 1
 		chain_from = follow_through
 		aim = toward.normalized()
 		guarding = false
-		prepared_guard = false
 		elapsed = 0.0
 		phase = Phase.WINDUP
 		impact = Impact.NONE
@@ -76,8 +112,6 @@ var _rng := RandomNumberGenerator.new()
 var _rival_wait: float
 var _rival_side: float
 var _reset_time: float
-var _guard_window: float
-var _seen_windup: float
 
 
 func _init() -> void:
@@ -95,16 +129,15 @@ func rematch() -> void:
 	last_impact = Impact.NONE
 	last_attacker = null
 	_reset_time = 0.0
-	_rival_wait = 0.28
+	_rival_wait = 0.18
 	_rival_side = _rng.randf_range(-0.45, 0.45)
-	_guard_window = 0.0
-	_seen_windup = 0.0
 
 
-func step(move: Vector2, swing: bool, guard: bool, dt: float) -> void:
+func step(move: Vector2, swing: bool, shield_attack: bool, dt: float) -> void:
 	if result != Result.LIVE:
 		return
 	for fighter: Fighter in [player, rival]:
+		fighter.rest_arms(dt)
 		fighter.hp = maxf(0.0, fighter.hp - fighter.bleed * dt)
 		fighter.lockout = maxf(0.0, fighter.lockout - dt)
 	if _finish_if_needed():
@@ -112,15 +145,16 @@ func step(move: Vector2, swing: bool, guard: bool, dt: float) -> void:
 
 	# Decide from the existing visible state before applying this tick's player actions.
 	var rival_move: Vector2 = _decide_rival(dt)
+	var kind := Attack.AXE if swing else (Attack.SHOVE if player.at.distance_to(rival.at) <= SHOVE_RANGE else Attack.SLAM)
+	var pressing := swing or shield_attack
 	if player.phase == Phase.READY:
-		player.guarding = guard and player.shield > 0.0
-		if swing and player.lockout <= 0.0:
-			_start_fresh_swing(player, rival, move)
-	elif swing and not (guard and player.shield > 0.0) and _can_chain(player, rival):
+		player.guarding = not pressing and player.shield > 0 and not player.resting_shield
+		if pressing and player.can_pay(kind) and player.lockout <= 0.0:
+			_start_fresh_swing(player, rival, move, kind)
+	elif swing and _can_chain(player, rival):
 		player.start_swing(rival.at - player.at, player.elapsed)
 	for fighter: Fighter in [player, rival]:
-		fighter.brace_strain = move_toward(fighter.brace_strain, float(fighter.guarding),
-			dt * (0.32 if fighter.guarding else 0.60))
+		fighter.brace_strain = 1.0 - fighter.shield_energy / 100.0
 	_move(player, rival, move, PLAYER_SPEED, dt)
 	_move(rival, player, rival_move, RIVAL_SPEED, dt)
 
@@ -142,52 +176,49 @@ func _finish_if_needed() -> bool:
 	return result != Result.LIVE
 
 
-func _can_chain(fighter: Fighter, opponent: Fighter) -> bool:
+func _can_chain(fighter: Fighter, _opponent: Fighter) -> bool:
 	return (fighter.phase == Phase.RECOVERY and fighter.elapsed >= CHAIN_AFTER and fighter.lockout <= 0.0
-		and fighter.impact in [Impact.CUT, Impact.MISS] and fighter.combo < (3 if opponent.hp <= 25.0 else 2))
+		and fighter.impact in [Impact.CUT, Impact.MISS] and fighter.attack == Attack.AXE and fighter.can_pay(Attack.AXE))
 
 
 func _decide_rival(dt: float) -> Vector2:
-	if player.phase == Phase.WINDUP:
-		_seen_windup += dt
-	else:
-		_seen_windup = 0.0
-	_guard_window = maxf(0.0, _guard_window - dt)
 	var distance: float = rival.at.distance_to(player.at)
+	if rival.phase == Phase.READY:
+		rival.guarding = rival.shield > 0 and not rival.resting_shield
 	if _reset_time > 0.0:
 		_reset_time = maxf(0.0, _reset_time - dt)
 		return Vector2(_rival_side, clampf((2.95 - distance) * 1.8, -0.25, 0.85))
 	if rival.phase != Phase.READY:
-		if _can_chain(rival, player) and distance <= REACH + 0.12:
+		# Commit at the chain beat. Don't ambush someone closing on a whiff late in recovery.
+		if _can_chain(rival, player) and rival.elapsed < CHAIN_AFTER + dt and distance <= REACH + 0.12:
 			rival.start_swing(player.at - rival.at, rival.elapsed)
-		elif rival.phase == Phase.RECOVERY and rival.elapsed >= CHAIN_AFTER:
-			_reset_time = 1.15
+		elif rival.phase == Phase.RECOVERY and rival.elapsed >= minf(0.30, rival.recovery - 0.04):
+			_reset_time = 0.62
 		return Vector2(_rival_side, 0.0)
 
-	# Look for the visible tell. Once raised, don't drop guard mid-strike just
-	# because the window for starting a guarded response has expired.
-	var raising: bool = ((rival.prepared_guard and _guard_window > 0.0) or rival.swing_id % 3 == 0) and _seen_windup >= 0.12
-	var holding: bool = rival.guarding and player.phase in [Phase.WINDUP, Phase.ACTIVE]
-	rival.guarding = rival.shield > 0.0 and (raising or holding)
-	if rival.guarding:
+	# Wait behind the passive shield rather than starting into a visible attack.
+	if rival.guarding and player.phase in [Phase.WINDUP, Phase.ACTIVE]:
 		return Vector2.ZERO
 
 	var press: float = clampf((distance - 2.05) * 3.4, 0.0, 1.0)
-	if distance <= 2.24 and rival.lockout <= 0.0:
+	if distance <= 2.24 and rival.lockout <= 0.0 and rival.can_pay(Attack.AXE):
 		_rival_wait -= dt
 		if _rival_wait <= 0.0:
 			_start_fresh_swing(rival, player, Vector2(0.0, -press))
-			_rival_wait = _rng.randf_range(0.23, 0.43)
+			_rival_wait = _rng.randf_range(0.14, 0.29)
 			_rival_side = -signf(_rival_side) * _rng.randf_range(0.35, 0.60)
 			return Vector2.ZERO
 	return Vector2(_rival_side * (1.0 - press), -press)
 
 
-func _start_fresh_swing(fighter: Fighter, opponent: Fighter, intent: Vector2) -> void:
-	fighter.start_swing(opponent.at - fighter.at)
+func _start_fresh_swing(fighter: Fighter, opponent: Fighter, intent: Vector2, kind := Attack.AXE) -> void:
+	fighter.start_swing(opponent.at - fighter.at, -1.0, kind)
 	if step_swings_enabled:
 		fighter.step_distance = STEP_DISTANCE * clampf(-intent.y, 0.0, 1.0)
 		fighter.step_coasting = fighter.motion.y < -0.1
+		if fighter.step_distance > 0.0:
+			# The push-off replaces radial momentum, including a retreat feint.
+			fighter.stride.y = 0.0
 
 
 func _step_travel(fighter: Fighter, opponent: Fighter, dt: float) -> Vector2:
@@ -218,8 +249,17 @@ func _move(fighter: Fighter, opponent: Fighter, intent: Vector2, speed: float, d
 	fighter.stepped_this_tick = false
 	var old: Vector2 = fighter.at
 	var radial: Vector2 = (old - opponent.at).normalized()
+	# A planted or staggered fighter still receives shield knockback.
+	if not fighter.recoil.is_zero_approx():
+		var push := fighter.recoil * (1.0 - exp(-24.0 * dt))
+		fighter.recoil -= push
+		var pushed := (old + push).limit_length(FOOT_LIMIT)
+		if pushed.distance_to(opponent.at) >= MIN_GAP:
+			fighter.at = pushed
+			_record_motion(fighter, (pushed - old) / dt, radial)
 	if fighter.phase == Phase.INTERRUPTED:
 		fighter.footwork_scale = 0.0
+		fighter.stride = Vector2.ZERO
 		return
 	if fighter.phase != Phase.READY:
 		var displacement: Vector2 = _step_travel(fighter, opponent, dt)
@@ -227,23 +267,25 @@ func _move(fighter: Fighter, opponent: Fighter, intent: Vector2, speed: float, d
 			fighter.at += displacement
 			fighter.stepped_this_tick = true
 		if not step_swings_enabled:
+			fighter.stride = Vector2.ZERO
 			return
 		if fighter.stepped_this_tick:
+			fighter.stride.y = maxf(0.0, fighter.stride.y)
 			intent.y = maxf(0.0, intent.y) # Don't double-count the committed forward step.
 	var pace: float = 1.0
 	match fighter.phase:
-		Phase.WINDUP: pace = 0.50
-		Phase.ACTIVE: pace = 0.30
-		Phase.RECOVERY: pace = lerpf(0.45, 1.0, smoothstep(0.0, fighter.recovery, fighter.elapsed))
-	fighter.footwork_scale = move_toward(fighter.footwork_scale, pace, 5.0 * dt)
-	if intent.is_zero_approx():
+		Phase.WINDUP: pace = 0.76
+		Phase.ACTIVE: pace = 0.52
+		Phase.RECOVERY: pace = lerpf(0.65, 1.0, smoothstep(0.0, fighter.recovery, fighter.elapsed))
+	fighter.footwork_scale = move_toward(fighter.footwork_scale, pace, 9.0 * dt)
+	var acceleration := 112.0 if intent.dot(fighter.stride) <= 0.0 else 76.0
+	fighter.stride = fighter.stride.move_toward(intent.limit_length() * speed * fighter.footwork_scale, acceleration * dt)
+	if fighter.stride.is_zero_approx():
 		_record_motion(fighter, (fighter.at - old) / dt, radial)
 		return
 	var offset: Vector2 = fighter.at - opponent.at
 	var distance: float = offset.length()
-	var travel: Vector2 = intent.limit_length() * speed * fighter.footwork_scale * dt
-	if fighter.guarding:
-		travel *= 0.68
+	var travel: Vector2 = fighter.stride * dt
 	# World XZ uses the opposite rotation sign to Vector2's angle.
 	var angle: float = -travel.x / distance
 	var radius: float = maxf(MIN_GAP, distance + travel.y)
@@ -284,17 +326,14 @@ func _advance_swing(attacker: Fighter, target: Fighter, recovery: float, dt: flo
 			if attacker.elapsed >= ACTIVE:
 				if attacker.impact == Impact.NONE:
 					_report(attacker, Impact.MISS)
-				attacker.recovery = 0.22 if attacker.impact in [Impact.BLOCK, Impact.BREAK] else recovery
-				if attacker.combo >= (3 if target.hp <= 25.0 else 2):
-					# Leave room to move or brace between bursts, not another animation lock.
-					attacker.lockout = maxf(attacker.lockout, attacker.recovery + 0.34)
+				attacker.recovery = 0.15 if attacker.impact in [Impact.BLOCK, Impact.BREAK] else recovery
 				attacker.phase = Phase.RECOVERY
 				attacker.elapsed -= ACTIVE
 			elif attacker.impact == Impact.NONE:
 				var offset: Vector2 = target.at - attacker.at
 				var phase: float = attacker.elapsed / ACTIVE
 				var crest: float = sin(PI * phase)
-				var reach_now: float = lerpf(1.10, REACH, crest)
+				var reach_now: float = lerpf(1.10, SHOVE_RANGE + 0.12 if attacker.attack == Attack.SHOVE else REACH, crest)
 				var distance: float = offset.length()
 				if distance <= reach_now and attacker.aim.dot(offset / distance) >= 0.52:
 					var spacing: float = smoothstep(MIN_GAP, 2.17, distance)
@@ -308,7 +347,21 @@ func _advance_swing(attacker: Fighter, target: Fighter, recovery: float, dt: flo
 
 
 func _contact(attacker: Fighter, target: Fighter, quality: float) -> void:
+	if attacker.attack != Attack.AXE:
+		var slam := attacker.attack == Attack.SLAM
+		var outward := (target.at - attacker.at).normalized()
+		target.recoil = outward * (0.35 if slam else 0.65)
+		var met_guard := target.guarding
+		if met_guard and slam:
+			target.shield = maxf(0.0, target.shield - 20.0 * quality)
+			target.guarding = false
+		elif slam:
+			target.hp = maxf(0.0, target.hp - 7.0 * quality)
+		_report(attacker, Impact.BREAK if slam and target.shield == 0 and met_guard else Impact.PUSH)
+		return
 	if target.guarding and target.shield > 0.0:
+		target.shield_energy = maxf(0.0, target.shield_energy - 18.0)
+		target.resting_shield = target.shield_energy < SHOVE_COST
 		attacker.step_distance = 0.0
 		target.shield = maxf(0.0, target.shield - lerpf(27.0, 42.0, target.brace_strain) * quality)
 		if target.shield == 0.0:
@@ -317,10 +370,7 @@ func _contact(attacker: Fighter, target: Fighter, quality: float) -> void:
 		else:
 			_report(attacker, Impact.BLOCK)
 		# A stopped swing takes less time to retract, but longer before it can attack again.
-		attacker.lockout = 0.82
-		if attacker == rival:
-			attacker.prepared_guard = _rng.randf() < 0.78
-			_guard_window = 1.10
+		attacker.lockout = 0.40
 	else:
 		# Reserve decisive wounds for a centered contact near the swing crest.
 		# The same unbraced opponent can take a graze without a critical-hit roll.

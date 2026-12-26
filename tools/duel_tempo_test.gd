@@ -15,10 +15,11 @@ func _initialize() -> void:
 	_check_no_chain(Rules.Impact.BLOCK)
 	_check_no_chain(Rules.Impact.BREAK)
 	_check_burst(100.0, 2)
-	_check_burst(24.0, 3)
+	_check_burst(24.0, 2)
 	_check_rival_resets()
 	_check_wounds()
-	_check(_shield_wear(180) > _shield_wear(1) + 5.0, "A long brace costs more durability on contact")
+	_check(is_equal_approx(_shield_wear(180), _shield_wear(1)), "Passive carriage alone doesn't tire the shield arm")
+	_check_shield_inputs()
 	if not _failed:
 		print("Duel tempo tests passed")
 	quit(int(_failed))
@@ -28,10 +29,11 @@ func _strike(gap: float, angle: float, brace: bool, existing_bleed: float = 0.0)
 	var duel := Rules.new()
 	duel.rival.at = Vector2.ZERO
 	duel.player.at = Vector2.DOWN * gap
+	duel.player.shield = Rules.MAX_SHIELD if brace else 0.0
 	duel.player.bleed = existing_bleed
 	duel.rival.start_swing(Vector2.DOWN.rotated(angle))
 	for tick: int in range(25):
-		duel.step(Vector2.ZERO, false, brace, TICK)
+		duel.step(Vector2.ZERO, false, false, TICK)
 		if duel.event_id > 0:
 			break
 	return duel
@@ -52,14 +54,18 @@ func _check_wounds() -> void:
 		and blocked.player.bleed == 0.0, "Brace still stops a clean hit")
 	var clean := _strike(2.45, 0.0, false)
 	_check(clean.player.hp > 0.0 and clean.player.bleed >= 7.0, "Single clean contact creates a deep wound")
+	# Isolate the wound from the rival's faster pursuit at the shore.
+	clean.rival.phase = Rules.Phase.INTERRUPTED
+	clean.rival.elapsed = -5.0
 	for tick: int in range(240):
-		clean.step(Vector2.DOWN, false, true, TICK)
+		clean.step(Vector2.DOWN, false, false, TICK)
 	_check(clean.result == Rules.Result.DEFEAT and clean.player.cut_id == 1,
 		"One clean hit can end a full-health bout within four seconds without another cut")
 
 
 func _retreat(delay_ticks: int) -> Rules.Impact:
 	var duel := Rules.new()
+	duel.player.shield = 0.0
 	duel.player.at = Vector2(0.0, 1.75)
 	duel.rival.at = Vector2.ZERO
 	duel.rival.start_swing(duel.player.at - duel.rival.at)
@@ -108,7 +114,7 @@ func _check_burst(target_hp: float, count: int) -> void:
 	for tick: int in range(160):
 		duel.step(Vector2.RIGHT, true, false, TICK)
 		if duel.player.phase == Rules.Phase.READY and duel.player.combo == count:
-			_check(duel.player.swing_id == count and duel.player.lockout > 0.25,
+			_check(duel.player.swing_id == count and duel.player.resting_axe and duel.player.lockout == 0.0,
 				"Burst ends with a mobile pause rather than a third unrestricted chain")
 			_check(duel.player.motion.length() > 1.0, "Can circle during the pause")
 			return
@@ -120,12 +126,12 @@ func _shield_wear(held_ticks: int) -> float:
 	duel.rival.phase = Rules.Phase.INTERRUPTED
 	duel.rival.elapsed = -8.0
 	for tick: int in range(held_ticks):
-		duel.step(Vector2.ZERO, false, true, TICK)
+		duel.step(Vector2.ZERO, false, false, TICK)
 	_check(duel.player.shield == Rules.MAX_SHIELD, "Brace alone doesn't damage shield")
 	duel.rival.at = duel.player.at + Vector2.UP * 2.0
 	duel.rival.start_swing(Vector2.DOWN)
 	for tick: int in range(24):
-		duel.step(Vector2.ZERO, false, true, TICK)
+		duel.step(Vector2.ZERO, false, false, TICK)
 		if duel.last_impact == Rules.Impact.BLOCK:
 			return Rules.MAX_SHIELD - duel.player.shield
 	_check(false, "Brace stops contact")
@@ -134,6 +140,7 @@ func _shield_wear(held_ticks: int) -> float:
 
 func _check_rival_resets() -> void:
 	var duel := Rules.new()
+	duel.player.shield = 0.0
 	var first_burst: bool = false
 	var widest: float = 0.0
 	for tick: int in range(360):
@@ -146,6 +153,27 @@ func _check_rival_resets() -> void:
 				_check(widest > Rules.REACH and duel.rival.combo == 1, "Rival makes space then starts a fresh exchange")
 				return
 	_check(false, "Rival should exchange, reset and re-enter")
+
+
+func _check_shield_inputs() -> void:
+	for gap: float in [1.6, 2.2, 3.0]:
+		var duel := Rules.new()
+		duel.player.at = Vector2.DOWN * gap
+		duel.rival.at = Vector2.ZERO
+		duel.rival.phase = Rules.Phase.INTERRUPTED
+		duel.rival.elapsed = -8.0
+		for tick: int in 120:
+			duel.step(Vector2.ZERO, false, true, TICK)
+			if duel.event_id > 0: break
+		_check(duel.player.attack == (Rules.Attack.SHOVE if gap < Rules.SHOVE_RANGE else Rules.Attack.SLAM), "Distance selects shield action")
+		_check(duel.player.axe_energy == 100 and duel.player.shield_energy < 100, "Only shield arm pays")
+		_check(duel.last_impact == (Rules.Impact.PUSH if gap < Rules.REACH else Rules.Impact.MISS) and duel.rival.bleed == 0, "Shield contact respects reach without cutting")
+	var both := Rules.new()
+	both.step(Vector2.ZERO, true, true, TICK)
+	_check(both.player.attack == Rules.Attack.AXE and not both.player.guarding, "Both buttons attack with axe priority")
+	for tick: int in 300:
+		both.step(Vector2.DOWN, true, false, TICK)
+	_check(both.player.swing_id > 2, "Held attack resumes after arm recovery")
 
 
 func _check(condition: bool, message: String) -> void:

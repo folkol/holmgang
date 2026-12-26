@@ -30,7 +30,7 @@ func _run() -> void:
 		printerr("The Duel playtest requires a rendered window; don't use --headless.")
 		quit(1)
 		return
-	var view: String = "rigid" if Shore.uses_rigid_fighters() else "skinned"
+	var view: String = "ink" if Shore.uses_ink() else ("rigid" if Shore.uses_rigid_fighters() else "skinned")
 	_capture_dir = CAPTURES.path_join(Time.get_datetime_string_from_system().replace(":", "-") + "-" + view)
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_capture_dir)) != OK:
 		printerr("Could not create capture directory")
@@ -84,18 +84,16 @@ func _scenario() -> bool:
 	# replies if the rival doesn't choose its optional guarded response right away.
 	var reply_guarded: bool = false
 	for exchange: int in range(3):
-		_mouse(MOUSE_BUTTON_RIGHT, true)
 		var event: int = duel.event_id
 		if not await _until(func() -> bool: return duel.event_id > event, "Opening rival attack"):
 			return false
 		if not _check(duel.last_attacker == duel.rival and duel.last_impact == Rules.Impact.BLOCK,
-				"Holding RMB blocks the covered blow (impact %s, guarding %s, gap %.2f)" % [
+				"Passive guard blocks the covered blow (impact %s, guarding %s, gap %.2f)" % [
 					Rules.Impact.keys()[duel.last_impact], duel.player.guarding, _gap()]):
 			return false
 		_check(duel.player.hp == Rules.MAX_HP and duel.player.shield < Rules.MAX_SHIELD, "Block costs shield, not HP")
 		if exchange == 0:
 			await _capture("03-player-block")
-		_mouse(MOUSE_BUTTON_RIGHT, false)
 		event = duel.event_id
 		await _tap_mouse(MOUSE_BUTTON_LEFT)
 		if not await _until(func() -> bool: return duel.event_id > event, "Reply resolves"):
@@ -183,15 +181,13 @@ func _scenario() -> bool:
 	_key(circle_key, true)
 	await create_timer(0.21).timeout
 	_key(circle_key, false)
-	# The shorter tell can reach contact during capture readback; cover now.
-	_mouse(MOUSE_BUTTON_RIGHT, true)
 	_check(duel.player.at.distance_to(orbit_start) > 0.65, "Circle moves along the shoreline")
 	_check(absf(_gap() - orbit_gap) < 0.025 + duel.rival.at.distance_to(rival_orbit_start),
 		"Pure circling does not independently change the gap")
 	_check(duel.player.at.length() <= Rules.FOOT_LIMIT + 0.002, "Circling stays inside the Holme")
 	await _capture("11-circling-at-shore")
 
-	# Stay behind the shield until it breaks; keep RMB held to prove it no longer guards.
+	# Stay passive until the shield breaks; subsequent blows should cut.
 	for swing: int in range(7):
 		if duel.player.shield <= 0.0:
 			break
@@ -206,7 +202,7 @@ func _scenario() -> bool:
 		return false
 	await _capture("12-shield-break")
 	var bleed_start: float = duel.player.bleed
-	if not await _until(func() -> bool: return duel.player.bleed > bleed_start, "Broken shield can't block even with RMB held"):
+	if not await _until(func() -> bool: return duel.player.bleed > bleed_start, "Broken shield can't block while passive"):
 		return false
 	var first_bleed: float = duel.player.bleed
 	await _capture("13-post-break-cut")
@@ -215,12 +211,12 @@ func _scenario() -> bool:
 	await _tap_mouse(MOUSE_BUTTON_LEFT)
 	if not await _until(func() -> bool: return duel.player.swing_id > player_swing, "Player can still swing after shield break"):
 		return false
-	await create_timer(0.33).timeout
+	await create_timer(0.21).timeout
 	_check(duel.player.hp < first_hp and duel.player.bleed == first_bleed, "HP drains between cuts")
 	if not await _until(func() -> bool: return duel.player.bleed > first_bleed, "New cut adds to the bleed rate"):
 		return false
 	await _capture("14-bleed-stacks")
-	if not await _until(func() -> bool: return duel.result == Rules.Result.DEFEAT, "Defeat at zero player HP", 12.0):
+	if not await _until(func() -> bool: return duel.result == Rules.Result.DEFEAT, "Defeat at zero player HP", 28.0):
 		return false
 	_check(duel.player.hp == 0.0, "No non-HP loss condition")
 	_mouse(MOUSE_BUTTON_RIGHT, false)
@@ -246,7 +242,6 @@ func _chain() -> bool:
 	_mouse(MOUSE_BUTTON_LEFT, true)
 	var accepted: bool = await _until(func() -> bool: return duel.player.swing_id == swing + 1,
 		"Simultaneous W and LMB starts a swing")
-	_mouse(MOUSE_BUTTON_LEFT, false)
 	_key(KEY_W, false)
 	if not accepted:
 		return false
@@ -261,15 +256,22 @@ func _chain() -> bool:
 	var after: Vector2 = duel.player.at
 	_check(absf(before.distance_to(after) - (0.30 if duel.step_swings_enabled else 0.0)) < 0.015,
 		"One attack step (or none in the planted A/B) even after releasing W")
-	await _tap_mouse(MOUSE_BUTTON_LEFT)
-	if not await _until(func() -> bool: return duel.player.swing_id == swing + 2 and duel.player.chain_from >= 0.0,
-			"Buffered second swing starts from follow-through"):
+	var repeated := await _until(func() -> bool: return duel.player.swing_id == swing + 2 and duel.player.chain_from >= 0.0,
+			"Held LMB starts another swing from follow-through")
+	_mouse(MOUSE_BUTTON_LEFT, false)
+	if not repeated:
 		return false
 	await _until(func() -> bool: return (duel.player.phase == Rules.Phase.WINDUP
 		and duel.player.elapsed >= Rules.WINDUP * 0.38), "Second swing carries around")
 	await _capture("18-circular-chain")
 	_check(duel.player.at.is_equal_approx(after), "The second swing does not get another step")
-	return await _until(func() -> bool: return duel.player.phase == Rules.Phase.READY, "Chain recovers")
+	if not await _until(func() -> bool: return duel.player.phase == Rules.Phase.READY, "Chain recovers"):
+		return false
+	_mouse(MOUSE_BUTTON_RIGHT, true)
+	var repeated_shield := await _until(func() -> bool: return duel.player.swing_id >= swing + 4 and duel.player.attack != Rules.Attack.AXE,
+		"Held RMB repeats shield attacks while the axe arm rests")
+	_mouse(MOUSE_BUTTON_RIGHT, false)
+	return repeated_shield
 
 
 func _over_retreat() -> bool:

@@ -22,6 +22,7 @@ var _last_strafe_yaw: float
 func build(coat: Color, marking: Color, rival: bool) -> void:
 	add_child(_rig)
 	_rig.add_child(_upper)
+	_build_props(coat, marking, rival)
 	_upper.add_child(_axe)
 	_upper.add_child(_shield)
 	MeshKit.box(_upper, Vector3(0.63, 0.49, 0.35), Vector3(0, 0.33, 0), coat)
@@ -49,7 +50,6 @@ func build(coat: Color, marking: Color, rival: bool) -> void:
 		_legs.append(MeshKit.box(_rig, Vector3.ONE, Vector3.ZERO, Color("4a4240")))
 		_legs.append(MeshKit.box(_rig, Vector3.ONE, Vector3.ZERO, LEATHER))
 
-	_build_props(coat, marking, rival)
 
 
 func reset_pose() -> void:
@@ -119,7 +119,10 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 			sweep = _windup_sweep(fighter, fighter.interrupted_at) * (1.0 - smoothstep(0.0, Rules.STAGGER, fighter.elapsed))
 	_swing = lerpf(_swing, 0.0 if settled else sweep, 1.0 - exp(-32.0 * delta))
 	_extension = lerpf(_extension, 0.0 if settled else extension, 1.0 - exp(-55.0 * delta))
-	_pose_upper(_swing, _guard, _extension)
+	var axe := fighter.attack == Rules.Attack.AXE
+	var extent := attack_extension(fighter) if not settled else 0.0
+	_pose_upper(_swing if axe else 0.0, _guard, _extension if axe else 0.0,
+		extent if axe and fighter.axe_count % 2 == 0 else 0.0, extent if not axe else 0.0, fighter.attack == Rules.Attack.SLAM)
 	if not settled and fighter.phase == Rules.Phase.INTERRUPTED:
 		var recoil: float = smoothstep(0.0, 0.045, fighter.elapsed) * (1.0 - smoothstep(0.045, Rules.STAGGER, fighter.elapsed))
 		_upper.rotation.x -= 0.29 * recoil
@@ -144,7 +147,7 @@ func _joint(track: int) -> Vector3:
 	return idle.lerp(walk.rotated(Vector3.UP, _strafe_yaw), _stride)
 
 
-func _pose_upper(sweep: float, guard: float, extension: float) -> void:
+func _pose_upper(sweep: float, guard: float, extension: float, low: float, push: float, slam: bool) -> void:
 	var draw_back: float = maxf(0.0, -sweep)
 	var follow: float = maxf(0.0, sweep)
 	_upper.rotation = Vector3(-0.06 * draw_back + 0.24 * follow + 0.06 * guard,
@@ -153,6 +156,7 @@ func _pose_upper(sweep: float, guard: float, extension: float) -> void:
 	var hand: Vector3 = Vector3(0.42, 0.17, -0.23).lerp(Vector3(0.64, 0.85, 0.08), draw_back)
 	hand = hand.lerp(Vector3(-0.14, 0.10, -0.63), follow)
 	hand = hand.lerp(Vector3(0.20, 0.49, -0.66), extension)
+	hand += Vector3(0.14, -0.22, 0) * low
 	var elbow: Vector3 = Vector3(0.43, 0.28, 0.02).lerp(Vector3(0.56, 0.63, 0.02), draw_back)
 	elbow = elbow.lerp(Vector3(0.24, 0.25, -0.35), follow)
 	elbow = elbow.lerp(Vector3(0.32, 0.43, -0.33), extension)
@@ -164,6 +168,7 @@ func _pose_upper(sweep: float, guard: float, extension: float) -> void:
 		Vector3(-1.46, 0.12, 0.08), extension)
 
 	var shield_hand: Vector3 = Vector3(-0.28, 0.26, -0.41).lerp(Vector3(-0.18, 0.36, -0.52), guard)
+	shield_hand += Vector3(0.12, 0.17 if slam else 0.05, -0.29) * push
 	var shield_elbow: Vector3 = Vector3(-0.44, 0.24, 0.02).lerp(Vector3(-0.43, 0.30, -0.24), guard)
 	_segment(_arms[2], Vector3(-0.30, 0.50, 0), shield_elbow, 0.19, 0.18)
 	_segment(_arms[3], shield_elbow, shield_hand, 0.15, 0.15)

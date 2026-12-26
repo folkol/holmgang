@@ -82,7 +82,7 @@ func _check_no_cut() -> void:
 		"Bleed damage does not interrupt windup")
 	duel = _bout()
 	_prime_contact(duel.rival, duel.player)
-	duel.step(Vector2.ZERO, false, true, TICK)
+	duel.step(Vector2.ZERO, false, false, TICK)
 	_check(duel.last_impact == Rules.Impact.BLOCK and duel.player.cut_id == 0,
 		"Shield block is not a cut")
 

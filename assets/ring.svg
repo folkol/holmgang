@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="2048" viewBox="-640 -640 1280 1280">
+<defs>
+<radialGradient id="sand"><stop stop-color="#ffdd9e"/><stop offset=".74" stop-color="#efae79"/><stop offset="1" stop-color="#b45e57"/></radialGradient>
+<g id="rim">
+<path fill="#fff1b1" d="M-111-588Q-35-612 85-593L50-589 131-571 40-580-2-576-88-587Z"/>
+<path fill="#723e58" d="M-124-535L-96-568-52-583 23-586 61-563 97-573 121-553 145-519Z"/>
+<path fill="#c97763" d="M-100-554L-52-578 16-579 30-563-44-556-63-544ZM58-542L96-567 118-550Z"/>
+</g>
+<g id="knot" fill="none" stroke="#ffe2a0" stroke-width="6"><path d="M-127-487L-51-499-24-484 0-510 24-484 51-499 127-487M-72-490L-46-476 0-494 46-476 72-490"/></g>
+<g id="quarter"><use href="#rim"/><use href="#rim" transform="rotate(22.5)"/><use href="#rim" transform="rotate(45)"/><use href="#rim" transform="rotate(67.5)"/></g>
+<g id="third"><use href="#knot"/><use href="#knot" transform="rotate(30)"/><use href="#knot" transform="rotate(60)"/><use href="#knot" transform="rotate(90)"/></g>
+<g id="wear" fill="#b56856" opacity=".55"><path d="M-131-399L-88-395-96-391-68-383-111-389ZM87-348L159-364 112-350ZM-237-313L-165-342-184-329-154-336-198-316ZM128-143L173-121 138-130ZM-96-194L-66-205-52-199-78-198ZM71-287L101-296 90-289Z"/></g>
+</defs>
+<circle r="586" fill="#393256"/>
+<use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+<circle r="552" fill="url(#sand)" stroke="#673852" stroke-width="9"/>
+<circle r="529" fill="none" stroke="#ffe79d" stroke-width="9"/>
+<use href="#third"/><use href="#third" transform="rotate(120)"/><use href="#third" transform="rotate(240)"/>
+<circle r="462" fill="none" stroke="#a85953" stroke-width="5"/>
+<circle r="451" fill="none" stroke="#ffcc87" stroke-width="4"/>
+<use href="#wear"/><use href="#wear" transform="rotate(76)"/><use href="#wear" transform="rotate(187)"/><use href="#wear" transform="rotate(283)"/>
+<g fill="none" stroke="#d78a64" stroke-width="6" opacity=".6"><circle r="133"/><circle r="120"/><path d="M0-108L32-28 97 0 32 28 0 108-32 28-97 0-32-28Z M0-55L19 0 0 55-19 0Z"/></g>
+</svg>

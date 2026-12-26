@@ -72,10 +72,10 @@ var _mix: float
 func build(coat: Color, marking: Color, rival: bool) -> void:
 	add_child(_skeleton)
 	Humanoid.build(_skeleton, coat, rival)
+	_build_props(coat, marking, rival)
 	_attach(_axe, B.AXE_HAND)
 	_attach(_shield, B.SHIELD_HAND)
 	_shield.position = Vector3(-0.025, 0.025, -0.085)
-	_build_props(coat, marking, rival)
 	if not rival:
 		# The follow camera sees the back of the player's shield. Put a second
 		# vertical mark toward the exposed edge so the shoulder can't hide both.
@@ -146,7 +146,7 @@ func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void:
 	if traveling:
 		_sample_action(fighter, settled, 0.038)
 	var flinch: float = _reaction(_hit_age, 0.24) if fighter.phase != Rules.Phase.INTERRUPTED else _interrupt
-	_pose_body(recoil, flinch, delta, weight, turn)
+	_pose_body(recoil, flinch, delta, weight, turn if fighter.attack == Rules.Attack.AXE else -turn * 0.55, fighter)
 	_hit_age += delta
 	_update_pulse(delta)
 
@@ -362,7 +362,7 @@ func _key(from: int, to: int, mix: float) -> void:
 	_mix = mix
 
 
-func _pose_body(recoil: float, flinch: float, delta: float, weight: Vector3, turn: Vector3) -> void:
+func _pose_body(recoil: float, flinch: float, delta: float, weight: Vector3, turn: Vector3, fighter: Rules.Fighter) -> void:
 	var idle_hip: Vector3 = _idle.position_track_interpolate(0, _idle_time)
 	var walk_hip: Vector3 = _walk.position_track_interpolate(0, _walk_time)
 	var hips := Vector3(idle_hip.x * (1.0 - _walk_weight) + 0.55 * _balance.x + 0.045 * _gait_lean.x,
@@ -400,10 +400,19 @@ func _pose_body(recoil: float, flinch: float, delta: float, weight: Vector3, tur
 	axe_wrist = axe_wrist.slerp(Basis.from_euler(AXE_WRIST[Key.CHECK]), _check_blend)
 	axe_wrist = axe_wrist.slerp(Basis.from_euler(AXE_WRIST[Key.READY]), _unwind)
 	axe_wrist *= Basis.from_euler(Vector3(0.0, -0.45 * orbit, 0.65 * orbit))
+	var extent := attack_extension(fighter)
+	if fighter.attack != Rules.Attack.AXE:
+		axe_hand = AXE_HAND[Key.READY]
+		axe_wrist = Basis.from_euler(AXE_WRIST[Key.READY])
+	elif fighter.axe_count % 2 == 0:
+		axe_hand += Vector3(0.14, -0.22, 0.0) * extent
+		axe_wrist *= Basis.from_euler(Vector3(0, 0, 0.42 * extent))
 	_arm(B.AXE_ARM, chest, chest_basis, axe_hand, Vector3(0.57, -0.20 + 0.39 * maxf(0.0, axe_hand.y), 0.07), axe_wrist)
 	var shield_hand := Vector3(-0.29, 0.035 + 0.045 * absf(stride_twist), -0.39 - 0.05 * stride_twist)
 	shield_hand = shield_hand.lerp(Vector3(-0.18, 0.185, -0.46), _guard)
 	shield_hand += Vector3(-0.025, -0.055, 0.115) * recoil + Vector3(-0.09, -0.06, 0.11) * flinch
+	if fighter.attack != Rules.Attack.AXE:
+		shield_hand += Vector3(0.12, 0.17 if fighter.attack == Rules.Attack.SLAM else 0.05, -0.29) * extent
 	var shield_wrist := Basis.from_euler(Vector3(lerpf(0.14, -0.06, _guard) - 0.18 * recoil,
 		lerpf(0.38, 0.12, _guard), -0.10 - 0.12 * recoil))
 	_arm(B.SHIELD_ARM, chest, chest_basis, shield_hand, Vector3(-0.54, -0.15, -0.035), shield_wrist)

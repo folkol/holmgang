@@ -14,8 +14,8 @@ const KNEEL_FRONT := Vector3(-0.19, 0.096, -0.34)
 const KNEEL_REAR := Vector3(0.18, 0.136, 0.45)
 const KNEEL_TIME := 1.14
 
-var _axe := Node3D.new()
-var _shield := Node3D.new()
+var _axe: Node3D
+var _shield: Node3D
 var _pulse: MeshInstance3D
 var _pulse_time: float
 var _flashed_impact: Rules.Impact
@@ -23,6 +23,14 @@ var _flashed_impact: Rules.Impact
 
 @abstract func build(coat: Color, marking: Color, rival: bool) -> void
 @abstract func pose(fighter: Rules.Fighter, delta: float, settled: bool) -> void
+
+
+func attack_extension(fighter: Rules.Fighter) -> float:
+	match fighter.phase:
+		Rules.Phase.WINDUP: return 0.35 * smoothstep(0.0, Rules.WINDUP, fighter.elapsed)
+		Rules.Phase.ACTIVE: return lerpf(0.35, 1.0, smoothstep(0.0, Rules.ACTIVE * 0.5, fighter.elapsed))
+		Rules.Phase.RECOVERY: return 1.0 - smoothstep(0.0, fighter.recovery, fighter.elapsed)
+	return 0.0
 
 
 func reset_pose() -> void:
@@ -45,6 +53,8 @@ func flash(impact: Rules.Impact) -> void:
 
 
 func _build_props(coat: Color, marking: Color, rival: bool) -> void:
+	_axe = Node3D.new()
+	_shield = Node3D.new()
 	for layer: Vector3 in [Vector3(0.445, 0.10, 0), Vector3(0.405, 0.11, 0.013)]:
 		var disc: MeshInstance3D = MeshKit.cylinder(_shield, layer.x, layer.y,
 			Vector3(0, 0, -layer.z), STEEL.darkened(0.20) if layer.z == 0.0 else coat.darkened(0.23))

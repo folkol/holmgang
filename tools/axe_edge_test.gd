@@ -20,7 +20,8 @@ func _run() -> void:
 		var head: MeshInstance3D = view._axe.get_child(-1)
 		var prev := Vector3.ZERO
 		var scores: Array[float] = []
-		for tick: int in 19:
+		var release := floori(Rules.WINDUP * 60.0)
+		for tick: int in range(release + 4):
 			var elapsed := tick / 60.0
 			fighter.phase = Rules.Phase.WINDUP if elapsed < Rules.WINDUP else Rules.Phase.ACTIVE
 			fighter.elapsed = elapsed if elapsed < Rules.WINDUP else elapsed - Rules.WINDUP
@@ -33,7 +34,7 @@ func _run() -> void:
 				view._skeleton.force_update_all_bone_transforms()
 				(view._axe.get_parent() as BoneAttachment3D).on_skeleton_update()
 			var eye := head.to_global(Vector3.UP * 0.53)
-			if tick in [15, 16, 17]:
+			if tick > release:
 				scores.append((eye-prev).normalized().dot(head.global_basis.x.normalized()))
 			prev = eye
 		print(mode, " ", script.resource_path, " edge/travel alignment: ", scores)
